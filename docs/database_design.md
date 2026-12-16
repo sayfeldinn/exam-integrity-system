@@ -174,7 +174,7 @@ Notation: **PK** primary key, **FK** foreign key, **NN** not null, **U** unique.
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
+| id | uuid | NN | PK |
 | full_name | varchar(120) | NN | Display name |
 | email | varchar(255) | NN | U, login identifier, case-insensitive in migration |
 | password_hash | varchar(255) | NN | bcrypt or argon2 |
@@ -187,17 +187,17 @@ Notation: **PK** primary key, **FK** foreign key, **NN** not null, **U** unique.
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| user_id | bigint | NN | PK part, FK users.id |
+| user_id | uuid | NN | PK part, FK users.id |
 | role | user_role enum | NN | PK part: student, instructor, proctor |
-| granted_by | bigint | | FK users.id. Null for seed data |
+| granted_by | uuid | | FK users.id. Null for seed data |
 | created_at | timestamptz | NN | When granted |
 
 **`refresh_tokens`**
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| user_id | bigint | NN | FK users.id |
+| id | uuid | NN | PK |
+| user_id | uuid | NN | FK users.id |
 | token_hash | varchar(64) | NN | U, SHA-256 of the token. Raw token never stored |
 | expires_at | timestamptz | NN | |
 | revoked_at | timestamptz | | Set on logout or account deactivation |
@@ -207,7 +207,7 @@ Notation: **PK** primary key, **FK** foreign key, **NN** not null, **U** unique.
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| user_id | bigint | NN | PK, FK users.id (1:1) |
+| user_id | uuid | NN | PK, FK users.id (1:1) |
 | student_code | varchar(20) | NN | U, the Student ID used at login |
 | faculty | varchar(100) | | Shown on reports |
 | academic_year | smallint | | e.g., 3 for third year |
@@ -220,8 +220,8 @@ GPA is excluded on purpose. It changes over time, so reports store the value at 
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| student_user_id | bigint | NN | FK students.user_id |
+| id | uuid | NN | PK |
+| student_user_id | uuid | NN | FK students.user_id |
 | embedding_encrypted | bytea | NN | Encrypted at application level |
 | model_version | varchar(50) | NN | Model that produced the embedding. Embeddings from different models are not comparable |
 | is_active | boolean | NN | Default true. Only one active per student (BR-14) |
@@ -231,16 +231,16 @@ GPA is excluded on purpose. It changes over time, so reports store the value at 
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| student_user_id | bigint | NN | FK students.user_id |
-| face_reference_id | bigint | | FK face_references.id. Null for enrollment without a reference yet |
-| exam_session_id | bigint | | FK exam_sessions.id. Null for enrollment checks |
+| id | uuid | NN | PK |
+| student_user_id | uuid | NN | FK students.user_id |
+| face_reference_id | uuid | | FK face_references.id. Null for enrollment without a reference yet |
+| exam_session_id | uuid | | FK exam_sessions.id. Null for enrollment checks |
 | verification_type | enum | NN | enrollment, exam_entry |
 | status | enum | NN | passed, failed, needs_review |
 | confidence_score | numeric(5,4) | | 0 to 1 (BR-13) |
 | model_version | varchar(50) | | Model that ran this comparison |
 | verified_at | timestamptz | NN | |
-| reviewed_by | bigint | | FK users.id, manual reviewer |
+| reviewed_by | uuid | | FK users.id, manual reviewer |
 | reviewed_at | timestamptz | | Set with reviewed_by |
 | created_at | timestamptz | NN | |
 
@@ -252,7 +252,7 @@ The live embedding is **not stored**. Only the result and confidence are stored.
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
+| id | uuid | NN | PK |
 | course_code | varchar(20) | NN | U, e.g., CS-401 |
 | name | varchar(200) | NN | |
 | department | varchar(100) | NN | Text for now. Can become a `departments` table later |
@@ -263,16 +263,16 @@ The live embedding is **not stored**. Only the result and confidence are stored.
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| course_id | bigint | NN | PK part, FK courses.id |
-| student_user_id | bigint | NN | PK part, FK students.user_id |
+| course_id | uuid | NN | PK part, FK courses.id |
+| student_user_id | uuid | NN | PK part, FK students.user_id |
 | created_at | timestamptz | NN | Date of enrollment |
 
 **`course_instructors`**
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| course_id | bigint | NN | PK part, FK courses.id |
-| instructor_user_id | bigint | NN | PK part, FK users.id |
+| course_id | uuid | NN | PK part, FK courses.id |
+| instructor_user_id | uuid | NN | PK part, FK users.id |
 | created_at | timestamptz | NN | |
 
 ### 7.4 Exams
@@ -281,14 +281,14 @@ The live embedding is **not stored**. Only the result and confidence are stored.
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| course_id | bigint | NN | FK courses.id |
+| id | uuid | NN | PK |
+| course_id | uuid | NN | FK courses.id |
 | exam_code | varchar(20) | NN | U, e.g., EX-4821 |
 | title | varchar(200) | NN | |
 | status | enum | NN | draft, published, cancelled. Default draft |
 | scheduled_start_at | timestamptz | NN | Set by instructor |
 | scheduled_end_at | timestamptz | NN | Fixed deadline for all students (BR-12) |
-| created_by | bigint | NN | FK users.id |
+| created_by | uuid | NN | FK users.id |
 | published_at | timestamptz | | Set when published. Triggers enrollment snapshot |
 | created_at | timestamptz | NN | |
 | updated_at | timestamptz | NN | |
@@ -299,17 +299,17 @@ Live, Scheduled, and Completed are **not stored**. They are computed from the cu
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| exam_id | bigint | NN | PK part, FK exams.id |
-| student_user_id | bigint | NN | PK part, FK students.user_id |
+| exam_id | uuid | NN | PK part, FK exams.id |
+| student_user_id | uuid | NN | PK part, FK students.user_id |
 | created_at | timestamptz | NN | Time of snapshot copy |
 
 **`proctor_assignments`**
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| exam_id | bigint | NN | PK part, FK exams.id |
-| proctor_user_id | bigint | NN | PK part, FK users.id |
-| assigned_by | bigint | NN | FK users.id. Assignment is always an administrative act |
+| exam_id | uuid | NN | PK part, FK exams.id |
+| proctor_user_id | uuid | NN | PK part, FK users.id |
+| assigned_by | uuid | NN | FK users.id. Assignment is always an administrative act |
 | created_at | timestamptz | NN | |
 
 ### 7.5 Sessions
@@ -318,9 +318,9 @@ Live, Scheduled, and Completed are **not stored**. They are computed from the cu
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| exam_id | bigint | NN | FK exams.id |
-| student_user_id | bigint | NN | FK students.user_id |
+| id | uuid | NN | PK |
+| exam_id | uuid | NN | FK exams.id |
+| student_user_id | uuid | NN | FK students.user_id |
 | status | enum | NN | waiting, in_progress, submitted, terminated. Default waiting |
 | started_at | timestamptz | | Actual entry time |
 | ended_at | timestamptz | | Submission or termination time |
@@ -333,8 +333,8 @@ Unique on (exam_id, student_user_id).
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| exam_session_id | bigint | NN | FK exam_sessions.id |
+| id | uuid | NN | PK |
+| exam_session_id | uuid | NN | FK exam_sessions.id |
 | event_type | enum | NN | network_loss, client_closed |
 | disconnected_at | timestamptz | NN | |
 | reconnected_at | timestamptz | | Null if still disconnected or never returned |
@@ -348,8 +348,8 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| exam_session_id | bigint | NN | FK exam_sessions.id |
+| id | uuid | NN | PK |
+| exam_session_id | uuid | NN | FK exam_sessions.id |
 | storage_provider | varchar(20) | NN | e.g., minio, s3 |
 | storage_key | varchar(500) | NN | U, path in bucket |
 | size_bytes | bigint | NN | |
@@ -365,9 +365,9 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| violation_id | bigint | NN | FK violations.id |
-| recording_id | bigint | NN | FK recordings.id |
+| id | uuid | NN | PK |
+| violation_id | uuid | NN | FK violations.id |
+| recording_id | uuid | NN | FK recordings.id |
 | start_offset_seconds | integer | NN | Seconds from the start of the recording. At least 0 |
 | end_offset_seconds | integer | NN | Greater than start |
 | storage_key | varchar(500) | NN | U |
@@ -381,8 +381,8 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| exam_session_id | bigint | NN | FK exam_sessions.id |
+| id | uuid | NN | PK |
+| exam_session_id | uuid | NN | FK exam_sessions.id |
 | source | enum | NN | vision, audio, client |
 | event_type | enum | NN | phone_detected, multiple_faces, face_absent, head_turn, voice_detected, tab_switch |
 | confidence_score | numeric(5,4) | | Null for client events |
@@ -395,13 +395,13 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| exam_session_id | bigint | NN | FK exam_sessions.id. Duplicated from ai_events for fast queries |
+| id | uuid | NN | PK |
+| exam_session_id | uuid | NN | FK exam_sessions.id. Duplicated from ai_events for fast queries |
 | status | enum | NN | suspected, confirmed, dismissed. Default suspected |
 | is_flagged | boolean | NN | Default false. Separate marker, not a status |
-| flagged_by | bigint | | FK users.id |
+| flagged_by | uuid | | FK users.id |
 | flagged_at | timestamptz | | |
-| reviewed_by | bigint | | FK users.id |
+| reviewed_by | uuid | | FK users.id |
 | reviewed_at | timestamptz | | |
 | created_at | timestamptz | NN | |
 | updated_at | timestamptz | NN | |
@@ -410,8 +410,8 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| violation_id | bigint | NN | PK part, FK violations.id |
-| ai_event_id | bigint | NN | PK part, FK ai_events.id |
+| violation_id | uuid | NN | PK part, FK violations.id |
+| ai_event_id | uuid | NN | PK part, FK ai_events.id |
 
 ### 7.8 Risk
 
@@ -419,24 +419,24 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
+| id | uuid | NN | PK |
 | event_type | ai_event_type enum | NN | |
 | weight | smallint | NN | 0 to 100 |
 | version | smallint | NN | Unique with event_type. Rows are never edited, only added |
 | effective_from | timestamptz | NN | |
-| created_by | bigint | NN | FK users.id |
+| created_by | uuid | NN | FK users.id |
 | created_at | timestamptz | NN | |
 
 **`risk_snapshots`**
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| exam_session_id | bigint | NN | FK exam_sessions.id |
+| id | uuid | NN | PK |
+| exam_session_id | uuid | NN | FK exam_sessions.id |
 | risk_score | smallint | NN | 0 to 100 at generation time |
 | risk_band | enum | NN | normal, review, high |
 | weights_version | smallint | NN | Version of weights used |
-| generated_by | bigint | NN | FK users.id |
+| generated_by | uuid | NN | FK users.id |
 | generated_at | timestamptz | NN | |
 
 ### 7.9 Reports, Notifications, Audit
@@ -445,24 +445,24 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| exam_session_id | bigint | NN | FK exam_sessions.id |
-| risk_snapshot_id | bigint | NN | U, one-to-one with risk_snapshots |
+| id | uuid | NN | PK |
+| exam_session_id | uuid | NN | FK exam_sessions.id |
+| risk_snapshot_id | uuid | NN | U, one-to-one with risk_snapshots |
 | content | jsonb | NN | Frozen timeline and details |
-| generated_by | bigint | NN | FK users.id |
+| generated_by | uuid | NN | FK users.id |
 | generated_at | timestamptz | NN | |
 
 **`notifications`**
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| recipient_user_id | bigint | NN | FK users.id |
+| id | uuid | NN | PK |
+| recipient_user_id | uuid | NN | FK users.id |
 | type | enum | NN | exam_upcoming, violation_detected, exam_published, general |
 | title | varchar(200) | NN | |
 | body | text | | |
-| related_exam_id | bigint | | FK exams.id |
-| related_violation_id | bigint | | FK violations.id |
+| related_exam_id | uuid | | FK exams.id |
+| related_violation_id | uuid | | FK violations.id |
 | is_read | boolean | NN | Default false |
 | read_at | timestamptz | | |
 | created_at | timestamptz | NN | |
@@ -471,11 +471,11 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 
 | Attribute | Type | Null | Notes |
 |---|---|---|---|
-| id | bigint identity | NN | PK |
-| actor_user_id | bigint | | FK users.id. Null for system actions |
+| id | uuid | NN | PK |
+| actor_user_id | uuid | | FK users.id. Null for system actions |
 | action | varchar(100) | NN | e.g., role.granted, violation.reviewed, recording.viewed |
 | entity_type | varchar(50) | NN | Table or entity name |
-| entity_id | bigint | | |
+| entity_id | uuid | | |
 | metadata | jsonb | | Flexible details per action |
 | ip_address | inet | | |
 | created_at | timestamptz | NN | |
@@ -573,6 +573,7 @@ Every other relationship is one-to-many. Many-to-many relationships are resolved
 | D40 | `audit_logs` uses JSONB metadata | Each action has different details | Columns per action. Rejected: mostly empty. |
 | D41 | `audit_logs` is append-only | Audit trails lose value if editable | Allow updates. Rejected for integrity. |
 | D42 | Migration-only constraints (CHECK, partial unique index) | dbdiagram cannot express them cleanly | Skip them. Rejected: they protect integrity. |
+| D44 | Primary keys are UUID (generated by PostgreSQL `gen_random_uuid()`) | Matches the merged M0 migration and API contract. Avoids rewriting a shared migration. Sequential IDs in URLs could be guessed. UUID alone is not security: every endpoint still checks authorization. | bigint identity. Rejected: conflicts with the merged M0 migration and API contract. |
 | D43 | Notifications stored as rows | Users need in-app history and read state | Real-time only. Rejected: users miss alerts when away. |
 
 ---
@@ -771,3 +772,5 @@ Decisions made at the meeting are recorded here, with the date and the person wh
 - Recording access: assigned proctors and course instructors. Every view and download is logged.
 - Exam duration: fixed end time for all students.
 - Students cannot enroll in an exam after it starts.
+- Primary keys: UUID for every table (Decision D44). Recorded after team agreement.
+
