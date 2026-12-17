@@ -3,8 +3,8 @@ from enum import Enum
 
 class UserRole(str, Enum):
     STUDENT = "student"
+    INSTRUCTOR = "instructor"
     PROCTOR = "proctor"
-    ADMIN = "admin"
 
 
 class SessionStatus(str, Enum):
