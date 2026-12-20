@@ -1,4 +1,5 @@
 from models.ai_event import AiEvent
+from models.audit_log import AuditLog
 from models.base import Base
 from models.connection_event import ConnectionEvent
 from models.course import Course
@@ -7,6 +8,7 @@ from models.course_instructor import CourseInstructor
 from models.exam import Exam
 from models.exam_enrollment import ExamEnrollment
 from models.exam_session import ExamSession
+from models.notification import Notification
 from models.proctor_assignment import ProctorAssignment
 from models.recording import Recording
 from models.refresh_token import RefreshToken
@@ -36,4 +38,6 @@ __all__ = [
     "ViolationEvent",
     "Recording",
     "ViolationClip",
+    "Notification",
+    "AuditLog",
 ]
