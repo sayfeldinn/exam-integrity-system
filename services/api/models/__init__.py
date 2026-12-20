@@ -8,11 +8,13 @@ from models.exam import Exam
 from models.exam_enrollment import ExamEnrollment
 from models.exam_session import ExamSession
 from models.proctor_assignment import ProctorAssignment
+from models.recording import Recording
 from models.refresh_token import RefreshToken
 from models.student import Student
 from models.user import User
 from models.user_role import UserRoleAssignment
 from models.violation import Violation
+from models.violation_clip import ViolationClip
 from models.violation_event import ViolationEvent
 
 __all__ = [
@@ -32,4 +34,6 @@ __all__ = [
     "AiEvent",
     "Violation",
     "ViolationEvent",
+    "Recording",
+    "ViolationClip",
 ]
