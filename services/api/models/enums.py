@@ -16,7 +16,7 @@ class SessionStatus(str, Enum):
 class ConnectionEventType(str, Enum):
     NETWORK_LOSS = "network_loss"
     CLIENT_CLOSED = "client_closed"
-    
+
 
 class ViolationType(str, Enum):
     PHONE = "phone"
@@ -32,3 +32,25 @@ class ExamStatus(str, Enum):
     DRAFT = "draft"
     PUBLISHED = "published"
     CANCELLED = "cancelled"
+
+
+
+class AiEventSource(str, Enum):
+    VISION = "vision"
+    AUDIO = "audio"
+    CLIENT = "client"
+
+
+class AiEventType(str, Enum):
+    PHONE_DETECTED = "phone_detected"
+    MULTIPLE_FACES = "multiple_faces"
+    FACE_ABSENT = "face_absent"
+    HEAD_TURN = "head_turn"
+    VOICE_DETECTED = "voice_detected"
+    TAB_SWITCH = "tab_switch"
+
+
+class ViolationStatus(str, Enum):
+    SUSPECTED = "suspected"
+    CONFIRMED = "confirmed"
+    DISMISSED = "dismissed"    

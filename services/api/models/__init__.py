@@ -1,3 +1,4 @@
+from models.ai_event import AiEvent
 from models.base import Base
 from models.connection_event import ConnectionEvent
 from models.course import Course
@@ -11,6 +12,8 @@ from models.refresh_token import RefreshToken
 from models.student import Student
 from models.user import User
 from models.user_role import UserRoleAssignment
+from models.violation import Violation
+from models.violation_event import ViolationEvent
 
 __all__ = [
     "Base",
@@ -26,4 +29,7 @@ __all__ = [
     "ProctorAssignment",
     "ExamSession",
     "ConnectionEvent",
+    "AiEvent",
+    "Violation",
+    "ViolationEvent",
 ]
