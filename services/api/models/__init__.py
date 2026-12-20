@@ -18,6 +18,8 @@ from models.user_role import UserRoleAssignment
 from models.violation import Violation
 from models.violation_clip import ViolationClip
 from models.violation_event import ViolationEvent
+from models.risk_snapshot import RiskSnapshot
+from models.risk_weight import RiskWeight
 
 __all__ = [
     "Base",
@@ -40,4 +42,6 @@ __all__ = [
     "ViolationClip",
     "Notification",
     "AuditLog",
+    "RiskWeight",
+    "RiskSnapshot"
 ]

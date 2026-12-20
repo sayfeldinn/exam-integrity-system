@@ -61,4 +61,9 @@ class NotificationType(str, Enum):
     VIOLATION_DETECTED = "violation_detected"
     EXAM_PUBLISHED = "exam_published"
     GENERAL = "general"
+
+class RiskBand(str, Enum):
+    NORMAL = "normal"
+    REVIEW = "review"
+    HIGH = "high"    
   
