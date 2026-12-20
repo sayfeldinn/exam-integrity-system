@@ -8,10 +8,15 @@ class UserRole(str, Enum):
 
 
 class SessionStatus(str, Enum):
-    PENDING = "pending"
-    ACTIVE = "active"
-    ENDED = "ended"
+    WAITING = "waiting"
+    IN_PROGRESS = "in_progress"
+    SUBMITTED = "submitted"
+    TERMINATED = "terminated"
 
+class ConnectionEventType(str, Enum):
+    NETWORK_LOSS = "network_loss"
+    CLIENT_CLOSED = "client_closed"
+    
 
 class ViolationType(str, Enum):
     PHONE = "phone"
