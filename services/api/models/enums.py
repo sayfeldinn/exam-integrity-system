@@ -53,4 +53,12 @@ class AiEventType(str, Enum):
 class ViolationStatus(str, Enum):
     SUSPECTED = "suspected"
     CONFIRMED = "confirmed"
-    DISMISSED = "dismissed"    
+    DISMISSED = "dismissed"  
+
+
+class NotificationType(str, Enum):
+    EXAM_UPCOMING = "exam_upcoming"
+    VIOLATION_DETECTED = "violation_detected"
+    EXAM_PUBLISHED = "exam_published"
+    GENERAL = "general"
+  
