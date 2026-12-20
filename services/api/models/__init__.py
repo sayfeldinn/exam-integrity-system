@@ -20,6 +20,7 @@ from models.violation_clip import ViolationClip
 from models.violation_event import ViolationEvent
 from models.risk_snapshot import RiskSnapshot
 from models.risk_weight import RiskWeight
+from models.incident_report import IncidentReport
 
 __all__ = [
     "Base",
@@ -43,5 +44,7 @@ __all__ = [
     "Notification",
     "AuditLog",
     "RiskWeight",
-    "RiskSnapshot"
+    "RiskSnapshot",
+    "IncidentReport"
+    
 ]
