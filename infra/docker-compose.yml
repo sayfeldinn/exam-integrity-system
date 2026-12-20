@@ -19,7 +19,10 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-exam_user} -d $${POSTGRES_DB:-exam_integrity}"]
+      # -h 127.0.0.1 forces a TCP check: the default socket check passes during
+      # the initdb temp-server phase (listen_addresses=''), which let `api`
+      # start before the real server was up -> first-run race (M0-28).
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER:-exam_user} -d $${POSTGRES_DB:-exam_integrity}"]
       interval: 5s
       timeout: 3s
       retries: 10
