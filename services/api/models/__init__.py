@@ -1,11 +1,25 @@
 from models.base import Base
-from models.session import ExamSession
+from models.course import Course
+from models.course_enrollment import CourseEnrollment
+from models.course_instructor import CourseInstructor
+from models.exam import Exam
+from models.exam_enrollment import ExamEnrollment
+from models.proctor_assignment import ProctorAssignment
+from models.refresh_token import RefreshToken
 from models.student import Student
-from models.violation import Violation
+from models.user import User
+from models.user_role import UserRoleAssignment
 
 __all__ = [
     "Base",
-    "ExamSession",
+    "User",
+    "UserRoleAssignment",
+    "RefreshToken",
     "Student",
-    "Violation",
+    "Course",
+    "CourseEnrollment",
+    "CourseInstructor",
+    "Exam",
+    "ExamEnrollment",
+    "ProctorAssignment",
 ]
