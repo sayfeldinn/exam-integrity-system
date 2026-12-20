@@ -12,14 +12,14 @@ from models.user_role import UserRoleAssignment
 
 __all__ = [
     "Base",
-    "User",
-    "UserRoleAssignment",
-    "RefreshToken",
-    "Student",
     "Course",
     "CourseEnrollment",
     "CourseInstructor",
     "Exam",
     "ExamEnrollment",
     "ProctorAssignment",
+    "RefreshToken",
+    "Student",
+    "User",
+    "UserRoleAssignment",
 ]
