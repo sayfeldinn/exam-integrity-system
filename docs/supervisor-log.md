@@ -5,6 +5,26 @@
 
 ---
 
+## M0 — Repo & Scaffolding — COMPLETE (2026-12-30, released `v0.1.0`)
+
+**Status:** M0 is **complete**. All 21 M0 tasks are closed; M1 — Enrollment issues (`#69`–`#80`) are drafted, planned in `docs/milestones/M1_IMPLEMENTATION_PLAN.md`, and tagged to the M1 milestone.
+
+**Delivered:**
+- **Backend:** FastAPI service (`services/api`) with uv/pyproject pins, pydantic-settings config (fail-fast `DATABASE_URL`/`JWT_SECRET`), async SQLAlchemy + asyncpg, CORS, public `/api/v1/health` (DB-checked) and `/health` redirect. Schema v0.1 fully migrated: 22 models / 11 Alembic migrations (head `e8b3f0c7a164`) covering accounts, academics, exams, sessions, detection, recordings, risk, reports, notifications, audit — cold boot creates 23 tables including `alembic_version`.
+- **Frontend:** React 18 + Vite 6 client (`apps/web/client`) with design-token layout and live `/health` page consuming `VITE_API_URL` + shared contract types; nginx static image for Docker.
+- **Infra:** `infra/docker-compose.yml` wires postgres 16 + api + web with healthchecks (TCP postgres check), `depends_on: service_healthy`, auto `alembic upgrade head`, named `pgdata` volume, `app_net`, 127.0.0.1 port mappings, commented Redis stub; `.env.example` validates via `docker compose config`. Cold `down -v && up --build` verified on Linux; `/api/v1/health` → `{"status":"ok","database":"healthy"}`, web `/health` 200.
+- **CI / quality:** `.github/workflows/ci.yml` (api ruff/black/compile/alembic, compose config validation, web lint/build) green; pre-commit config; `verify-setup.sh` + `verify-setup.ps1` OS checks; rulesets active on `main` (PR, 1 approval, required checks, up-to-date, conversation resolution, squash only) and `v*` tags.
+- **Docs/process:** API contract v0.2.0 re-frozen; `packages/shared` schema v0.1 types; README/ARCHITECTURE/ONBOARDING/CONTRIBUTING updated to current stack and workflow; Projects board created with Backlog/This Sprint/In Progress/In Review/Done + Area field; M1 implementation plan and 12 M1 issues ready; `main` promoted via PR and tagged `v0.1.0`.
+
+**Carried into M1:**
+- `face_references` + `identity_verifications` migration and remaining constraints (M1-01).
+- Teammate confirmation on Windows/macOS cold compose + 8-member clone round (scripts/docs ready; only Linux verification executed this session).
+- Open supervisor decisions in `docs/database_design.md` §11 (risk weights, band thresholds, recording scope, exam code scope) — needed before risk/recording modules, not blocking M1.
+
+**Next milestone (M1 — Enrollment, Weeks 3–4):** identity tables + constraints, JWT auth/login/refresh with Student ID or email, RBAC + forced password change, account provisioning, courses/exams/enrollment APIs, web login + face-capture flow, encrypted face embedding enrollment, pytest CI, contract v0.3.0, release `v0.2.0`.
+
+---
+
 ## M0 — Repo & Scaffolding (2026-09-02 – 2026-09-03) — Phase 1 COMPLETE
 
 **Status:** Phase 1 **complete** — `M0-1..M0-13` repo foundation done, `M0-14..M0-34` ready in `This Sprint`/`Backlog` for `Day 2-4` parallel. Tag `phase1-complete` + `v0.1.0` reference (see below).

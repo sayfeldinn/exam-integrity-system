@@ -1,17 +1,29 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, Mic, Wifi, Globe, ScreenShare, Lock, Check, X, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import {
+  Camera,
+  Mic,
+  Wifi,
+  Globe,
+  ScreenShare,
+  Lock,
+  Check,
+  X,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
+} from 'lucide-react';
 import InterfaceSelector from '../../components/InterfaceSelector.jsx';
 import Steps from '../../components/Steps.jsx';
 
 // `failsFirst` rows fail on the first run and pass after "Retry Failed Checks" - just for the demo.
 const checks = [
-  { icon: Camera,      name: 'Camera',              ok: 'Webcam HD Camera' },
-  { icon: Mic,         name: 'Microphone',          ok: 'Built-in Microphone', failsFirst: true },
-  { icon: Wifi,        name: 'Internet Connection', ok: '32 Mbps — Excellent' },
-  { icon: Globe,       name: 'Browser',             ok: 'Chrome — Compatible', failsFirst: true },
-  { icon: ScreenShare, name: 'Screen Sharing',      ok: 'Enabled' },
-  { icon: Lock,        name: 'Device Security',     ok: 'No threats detected' },
+  { icon: Camera, name: 'Camera', ok: 'Webcam HD Camera' },
+  { icon: Mic, name: 'Microphone', ok: 'Built-in Microphone', failsFirst: true },
+  { icon: Wifi, name: 'Internet Connection', ok: '32 Mbps — Excellent' },
+  { icon: Globe, name: 'Browser', ok: 'Chrome — Compatible', failsFirst: true },
+  { icon: ScreenShare, name: 'Screen Sharing', ok: 'Enabled' },
+  { icon: Lock, name: 'Device Security', ok: 'No threats detected' },
 ];
 
 export default function SystemCheck() {
@@ -39,7 +51,11 @@ export default function SystemCheck() {
     <div className="student-page">
       <InterfaceSelector />
       <div className="student-wrap wide">
-        <Steps current={4} title="System Check" subtitle="Verifying your device is ready for the exam session." />
+        <Steps
+          current={4}
+          title="System Check"
+          subtitle="Verifying your device is ready for the exam session."
+        />
 
         <div className="panel compact">
           {checks.map((c, i) => {
@@ -55,9 +71,13 @@ export default function SystemCheck() {
                 {!hasResult ? (
                   <Loader2 size={17} className="spin" />
                 ) : failed(c) ? (
-                  <span className="result fail"><X size={13} /></span>
+                  <span className="result fail">
+                    <X size={13} />
+                  </span>
                 ) : (
-                  <span className="result pass"><Check size={13} /></span>
+                  <span className="result pass">
+                    <Check size={13} />
+                  </span>
                 )}
               </div>
             );
@@ -65,16 +85,34 @@ export default function SystemCheck() {
 
           {anyFailed && (
             <div className="notice bad">
-              <strong><AlertCircle size={15} /> Some checks failed</strong>
-              <span>One or more system requirements could not be verified. Please resolve the issues and retry.</span>
+              <strong>
+                <AlertCircle size={15} /> Some checks failed
+              </strong>
+              <span>
+                One or more system requirements could not be verified. Please resolve the issues and
+                retry.
+              </span>
             </div>
           )}
 
           {anyFailed ? (
-            <button className="btn btn-outline big-btn" onClick={retry}><RefreshCw size={15} /> Retry Failed Checks</button>
+            <button className="btn btn-outline big-btn" onClick={retry}>
+              <RefreshCw size={15} /> Retry Failed Checks
+            </button>
           ) : (
-            <button className="btn btn-blue big-btn" disabled={!done} onClick={() => navigate('/student/exam')}>
-              {done ? 'Start Exam' : <><Loader2 size={16} className="spin" style={{ color: '#fff' }} /> Running system checks...</>}
+            <button
+              className="btn btn-blue big-btn"
+              disabled={!done}
+              onClick={() => navigate('/student/exam')}
+            >
+              {done ? (
+                'Start Exam'
+              ) : (
+                <>
+                  <Loader2 size={16} className="spin" style={{ color: '#fff' }} /> Running system
+                  checks...
+                </>
+              )}
             </button>
           )}
         </div>

@@ -5,7 +5,14 @@ Face Recognition service — enrollment and verification for exam proctoring.
 ## Running Locally
 
 ```bash
+# Python 3.11–3.12 recommended (project pins 3.11.8 via .python-version).
+python -m venv .venv
+source .venv/bin/activate   # Linux/macOS
+.venv\Scripts\activate      # Windows
 pip install -r requirements.txt
+# insightface pulls CPU onnxruntime, whose files overwrite the GPU build's.
+# Re-assert the GPU build so CUDA stays discoverable (still runs on CPU without CUDA):
+pip install --force-reinstall --no-deps onnxruntime-gpu==1.30.0
 python enrollment.py test-001
 python recognition.py test-001
 python enroll_live.py test-001

@@ -3,74 +3,66 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-
-from sqlalchemy import (
-    CheckConstraint,
-    DateTime,
-    Enum as SqlEnum,
-    Float,
-    ForeignKey,
-    Uuid,
-    func,
-    text,
-)
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Boolean, DateTime, ForeignKey, Uuid, false, func
+from sqlalchemy import Enum as SqlEnum
+from sqlalchemy.orm import Mapped, mapped_column
 
 from models.base import Base
-from models.enums import ViolationType
+from models.enums import ViolationStatus
 
 
 class Violation(Base):
     __tablename__ = "violations"
-    __table_args__ = (
-        CheckConstraint(
-            "risk_contribution >= 0 AND risk_contribution <= 1",
-            name="ck_violations_risk_contribution_range",
-        ),
-        CheckConstraint(
-            "confidence >= 0 AND confidence <= 1",
-            name="ck_violations_confidence_range",
-        ),
-    )
 
-    id: Mapped[UUID] = mapped_column(
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    # Duplicated from ai_events on purpose: makes "violations in this session" fast.
+    exam_session_id: Mapped[UUID] = mapped_column(
         Uuid,
-        primary_key=True,
-        default=uuid4,
-    )
-    session_id: Mapped[UUID] = mapped_column(
-        Uuid,
-        ForeignKey("sessions.id"),
+        ForeignKey("exam_sessions.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
-    type: Mapped[ViolationType] = mapped_column(
-        SqlEnum(ViolationType, name="violation_type"),
+    status: Mapped[ViolationStatus] = mapped_column(
+        SqlEnum(
+            ViolationStatus,
+            name="violation_status",
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
         nullable=False,
-        index=True,
+        default=ViolationStatus.SUSPECTED,
+        server_default=ViolationStatus.SUSPECTED.value,
     )
-    timestamp: Mapped[datetime] = mapped_column(
+    # A separate marker for review, not a status (P14).
+    is_flagged: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+    flagged_by: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    flagged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    reviewed_by: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
-        index=True,
     )
-    risk_contribution: Mapped[float] = mapped_column(
-        Float,
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
         nullable=False,
-    )
-    confidence: Mapped[float] = mapped_column(
-        Float,
-        nullable=False,
-    )
-    meta: Mapped[dict[str, object]] = mapped_column(
-        JSONB,
-        nullable=False,
-        default=dict,
-        server_default=text("'{}'::jsonb"),
-    )
-
-    session: Mapped["ExamSession"] = relationship(
-        back_populates="violations",
+        server_default=func.now(),
+        onupdate=func.now(),
     )

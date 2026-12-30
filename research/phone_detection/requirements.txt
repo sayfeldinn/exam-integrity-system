@@ -1,0 +1,7 @@
+# Phone-detection spike deps — pinned to the versions installed in the
+# local test environment (verified 2026-10-08, Python 3.14; ultralytics pulls
+# a compatible torch/torchvision automatically).
+ultralytics==8.4.174
+opencv-python==5.0.0.93
+numpy==2.5.3
+SQLAlchemy==2.1.4

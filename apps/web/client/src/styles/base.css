@@ -34,7 +34,9 @@
   --shadow-card: 0 1px 2px rgba(16, 22, 43, 0.06), 0 1px 3px rgba(16, 22, 43, 0.05);
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
@@ -44,11 +46,31 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-a { color: inherit; text-decoration: none; }
-button, input, textarea, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
-h1, h2, h3, h4 { font-family: var(--font-head); margin: 0; }
-:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-head);
+  margin: 0;
+}
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
 
 /* ---- buttons ---- */
 .btn {
@@ -61,18 +83,50 @@ h1, h2, h3, h4 { font-family: var(--font-head); margin: 0; }
   border-radius: 8px;
   font-size: 14px;
   font-weight: 600;
-  transition: background 0.15s, border-color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
 }
-.btn-blue { background: var(--blue); color: #fff; }
-.btn-blue:hover { background: var(--blue-dark); }
-.btn-blue:disabled { background: #9db8f8; cursor: not-allowed; }
-.btn-outline { background: #fff; border-color: var(--line); color: var(--text); box-shadow: var(--shadow-card); }
-.btn-outline:hover { background: #f2f4f8; }
-.btn-ghost { background: none; color: var(--text); padding: 8px 10px; }
-.btn-ghost:hover { background: #f2f4f8; }
-.btn-red { background: var(--red); color: #fff; }
-.btn-small { padding: 6px 12px; font-size: 13px; border-radius: 7px; }
-.btn-wide { width: 100%; }
+.btn-blue {
+  background: var(--blue);
+  color: #fff;
+}
+.btn-blue:hover {
+  background: var(--blue-dark);
+}
+.btn-blue:disabled {
+  background: #9db8f8;
+  cursor: not-allowed;
+}
+.btn-outline {
+  background: #fff;
+  border-color: var(--line);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+.btn-outline:hover {
+  background: #f2f4f8;
+}
+.btn-ghost {
+  background: none;
+  color: var(--text);
+  padding: 8px 10px;
+}
+.btn-ghost:hover {
+  background: #f2f4f8;
+}
+.btn-red {
+  background: var(--red);
+  color: #fff;
+}
+.btn-small {
+  padding: 6px 12px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.btn-wide {
+  width: 100%;
+}
 
 /* ---- pills and avatars ---- */
 .pill {
@@ -85,15 +139,47 @@ h1, h2, h3, h4 { font-family: var(--font-head); margin: 0; }
   font-weight: 600;
   white-space: nowrap;
 }
-.pill-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.pill-high, .pill-live { background: var(--red-tint); color: var(--red); }
-.pill-review { background: var(--amber-tint); color: var(--amber); }
-.pill-low, .pill-normal, .pill-online, .pill-completed { background: var(--green-tint); color: var(--green); }
-.pill-scheduled { background: var(--blue-tint); color: var(--blue); }
-.pill-live .pill-dot { background: var(--red); }
-.pill-review .pill-dot { background: #f5b800; }
-.pill-scheduled .pill-dot { background: #3b82f6; }
-.pill-low .pill-dot, .pill-normal .pill-dot, .pill-online .pill-dot, .pill-completed .pill-dot { background: #12b76a; }
+.pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pill-high,
+.pill-live {
+  background: var(--red-tint);
+  color: var(--red);
+}
+.pill-review {
+  background: var(--amber-tint);
+  color: var(--amber);
+}
+.pill-low,
+.pill-normal,
+.pill-online,
+.pill-completed {
+  background: var(--green-tint);
+  color: var(--green);
+}
+.pill-scheduled {
+  background: var(--blue-tint);
+  color: var(--blue);
+}
+.pill-live .pill-dot {
+  background: var(--red);
+}
+.pill-review .pill-dot {
+  background: #f5b800;
+}
+.pill-scheduled .pill-dot {
+  background: #3b82f6;
+}
+.pill-low .pill-dot,
+.pill-normal .pill-dot,
+.pill-online .pill-dot,
+.pill-completed .pill-dot {
+  background: #12b76a;
+}
 
 .avatar {
   display: inline-grid;
@@ -104,7 +190,9 @@ h1, h2, h3, h4 { font-family: var(--font-head); margin: 0; }
   font-weight: 700;
 }
 
-.mono { font-family: var(--font-mono); }
+.mono {
+  font-family: var(--font-mono);
+}
 
 /* floating "Interface Selector" button, visible on every demo screen */
 .selector-btn {
@@ -122,5 +210,8 @@ h1, h2, h3, h4 { font-family: var(--font-head); margin: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; }
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

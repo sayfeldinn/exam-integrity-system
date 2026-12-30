@@ -1,14 +1,32 @@
-"""Shared violation type definitions.
+"""Shared enums mirroring services/api/models/enums.py.
 
-Canonical source of truth for Violation/ExamSession types.
-API schemas and frontend clients should derive from these definitions.
+Canonical Python-side contract definitions. API schemas and frontend TypeScript
+types (packages/shared/types/*.ts) should stay in sync with these values.
 """
 
 from enum import Enum
 
 
+class UserRole(str, Enum):
+    STUDENT = "student"
+    INSTRUCTOR = "instructor"
+    PROCTOR = "proctor"
+
+
+class SessionStatus(str, Enum):
+    WAITING = "waiting"
+    IN_PROGRESS = "in_progress"
+    SUBMITTED = "submitted"
+    TERMINATED = "terminated"
+
+
+class ConnectionEventType(str, Enum):
+    NETWORK_LOSS = "network_loss"
+    CLIENT_CLOSED = "client_closed"
+
+
 class ViolationType(str, Enum):
-    """Violation types detected by the CV pipeline."""
+    """Violation classification values from the legacy v0 enum, kept for API labels."""
 
     PHONE = "phone"
     PERSON = "person"
@@ -19,12 +37,44 @@ class ViolationType(str, Enum):
     SCREEN_LEAVE = "screen_leave"
 
 
-class SessionStatus(str, Enum):
-    """Exam session lifecycle states."""
+class ExamStatus(str, Enum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    CANCELLED = "cancelled"
 
-    PENDING = "pending"
-    ACTIVE = "active"
-    ENDED = "ended"
+
+class AiEventSource(str, Enum):
+    VISION = "vision"
+    AUDIO = "audio"
+    CLIENT = "client"
+
+
+class AiEventType(str, Enum):
+    PHONE_DETECTED = "phone_detected"
+    MULTIPLE_FACES = "multiple_faces"
+    FACE_ABSENT = "face_absent"
+    HEAD_TURN = "head_turn"
+    VOICE_DETECTED = "voice_detected"
+    TAB_SWITCH = "tab_switch"
+
+
+class ViolationStatus(str, Enum):
+    SUSPECTED = "suspected"
+    CONFIRMED = "confirmed"
+    DISMISSED = "dismissed"
+
+
+class NotificationType(str, Enum):
+    EXAM_UPCOMING = "exam_upcoming"
+    VIOLATION_DETECTED = "violation_detected"
+    EXAM_PUBLISHED = "exam_published"
+    GENERAL = "general"
+
+
+class RiskBand(str, Enum):
+    NORMAL = "normal"
+    REVIEW = "review"
+    HIGH = "high"
 
 
 VIOLATION_TYPE_LABELS: dict[ViolationType, str] = {

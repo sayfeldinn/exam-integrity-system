@@ -16,7 +16,7 @@ instructors/proctors a dashboard with alerts, recordings, and post-exam reports.
 - **Team members:** Seif Eldeen Nasser, Jana Mostafa, Adel Serag, Hana Marwan Negm,
   Rodaina Gomaa, Moatasem Mohamed, Ahmed Refaat, Huda Mohamed Hasson (see Section 6)
 - **Repo name:** `exam-integrity-system` — https://github.com/sayfeldinn/exam-integrity-system
-- **Platform decision:** Web app only for now (Next.js). A Flutter proctor-only
+- **Platform decision:** Web app only for now (React 18 + Vite 6; originally Next.js, changed during M0 — see Section 9). A Flutter proctor-only
   companion app is documented as future work, not built in the current phase.
 
 ## 2. Why Web, Not Mobile
@@ -84,7 +84,7 @@ analytics, AI assistant, etc.) are planned as post-MVP extensions.
 ## 5. Tech Stack
 
 ### Frontend
-- **Next.js (React)** — student exam interface + proctor dashboard
+- **React 18 + Vite 6** — student exam interface + proctor dashboard (originally Next.js; switched during M0)
 - **WebRTC / `getUserMedia`** — in-browser webcam & mic capture
 - **TensorFlow.js / MediaPipe (client-side)** — lightweight face/eye tracking to cut server load before flagging to backend
 
@@ -157,7 +157,7 @@ Monorepo layout, one repo for the whole team:
 ```
 exam-integrity-system/
 ├── apps/
-│   ├── web/                 # Next.js — student + proctor frontend
+│   ├── web/client/          # React 18 + Vite 6 — student + proctor frontend (Docker: nginx)
 │   └── mobile-proctor/      # Flutter proctor app (future work — empty for now)
 ├── services/
 │   ├── api/                 # FastAPI — auth, sessions, DB, WebSockets
@@ -282,7 +282,7 @@ Issue template for consistent task write-ups: `.github/ISSUE_TEMPLATE.md`.
 
 ## 9. Key Decisions Log
 
-- Web-based platform (Next.js), not mobile-first — screen/tab monitoring
+- Web-based platform (originally Next.js; actual M0 implementation is React 18 + Vite 6 in `apps/web/client`), not mobile-first — screen/tab monitoring
   features don't translate to mobile OSes.
 - Flutter proctor companion app: documented as future work, not built now.
 - Repo name: `exam-integrity-system` — https://github.com/sayfeldinn/exam-integrity-system
@@ -298,3 +298,4 @@ Issue template for consistent task write-ups: `.github/ISSUE_TEMPLATE.md`.
 - Branch naming convention (2026-09-02): `<type>/<member-name>/<short-description>` where `type` ∈ `{feat, fix, docs, refactor, test, chore}`. Examples: `feat/seif/agent-tool-calling`, `feat/ahmed/frontend`, `fix/sara/api-error-handling`, `docs/mohamed/project-documentation`. Documented as source of truth in `CONTRIBUTING.md`.
 - Permissions model (2026-09-02): sayfeldinn remains the only repository `Admin`; all other members are `Write`. Only the `Admin` can modify Rulesets. Workflow: `create branch <type>/<member-name>/<desc>` → `push` → `open PR to main` → `resolve conversations` → `sayfeldinn approves` → `squash-merge`. Never push directly to `main` (initial `git push -u origin main` before Ruleset is the sole exception).
 - Tagging & releases (2026-09-09, updated): all tags use `v{MAJOR}.{MINOR}.{PATCH}` prefix. `v0.0.x` for internal progress checkpoints during active development; `v0.1.0` for M0 release, `v0.2.0` for M1, up to `v1.0.0` for M6 defense. Tag creation restricted to `Admin`-only via **Tag protection rules** (`Settings → Tags → New tag protection rule` pattern `v*`) to mirror `main` Ruleset bypass model. Current: `v0.0.0` (`dcad3a0` skeleton), `v0.0.1` (`892a103` Phase 1 complete), `v0.0.2` (`bd8aee1` Phase 2 complete). See `docs/milestones/README.md` for milestone index.
+- M0 close (2026-12-30): M0 complete and released `v0.1.0` on `main`. Current stack: React 18 + Vite 6 client (`apps/web/client`, port 5173, `VITE_API_URL`) served by nginx in Docker; FastAPI + async SQLAlchemy + Alembic (22 tables, head `e8b3f0c7a164`); PostgreSQL 16; uv/Python 3.11.8. Integration flow: feature PRs → `develop` (squash, CI green), release promotion `develop → main` PR (squash) + `vX.Y.Z` tag. Rulesets `Protect main` (PR, 1 approval, stale dismissal, conversation resolution, required checks `api (ruff · black · compile · alembic)`, `compose config validates`, `web (lint · build)`, branches up-to-date, squash only, Admin bypass per-PR only) and `Protect release tags` (`refs/tags/v*`, Admin only) are active. Projects V2 board: https://github.com/users/sayfeldinn/projects/4. API contract v0.2.0 re-frozen against schema v0.1 (`docs/API_CONTRACT.md`, `packages/shared`). M1 issues `#69`–`#80` drafted.
