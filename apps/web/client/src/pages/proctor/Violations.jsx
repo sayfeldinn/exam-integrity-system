@@ -8,9 +8,9 @@ const filters = ['All', 'High Risk', 'Medium', 'Low', 'Unread'];
 
 // icon tile colours for each severity
 const tiles = {
-  High:   { background: '#fbdde1', color: '#d3000d' },
+  High: { background: '#fbdde1', color: '#d3000d' },
   Review: { background: '#fdf0c0', color: '#d9820b' },
-  Low:    { background: '#dbe6fb', color: '#1a56f0' },
+  Low: { background: '#dbe6fb', color: '#1a56f0' },
 };
 
 export default function Violations() {
@@ -34,17 +34,27 @@ export default function Violations() {
       <div className="toolbar">
         <div className="tabs">
           {filters.map((f) => (
-            <button key={f} className={`tab ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>{f}</button>
+            <button
+              key={f}
+              className={`tab ${filter === f ? 'on' : ''}`}
+              onClick={() => setFilter(f)}
+            >
+              {f}
+            </button>
           ))}
         </div>
-        <button className="btn btn-outline btn-small"><Download size={14} /> Export</button>
+        <button className="btn btn-outline btn-small">
+          <Download size={14} /> Export
+        </button>
       </div>
 
       {visible.map((a) => {
         const key = a.title + a.student;
         return (
           <div className="card alert-card" key={key}>
-            <span className="alert-icon" style={tiles[a.level]}><Smartphone size={18} /></span>
+            <span className="alert-icon" style={tiles[a.level]}>
+              <Smartphone size={18} />
+            </span>
             <div className="alert-body">
               <div className="alert-title">
                 <strong>{a.title}</strong>
@@ -57,7 +67,9 @@ export default function Violations() {
               <div className="alert-time">{a.time}</div>
               <div className="alert-conf">{a.confidence}% confidence</div>
               <div className="alert-buttons">
-                <Link to="/proctor/reports" className="btn btn-outline btn-small">Review</Link>
+                <Link to="/proctor/reports" className="btn btn-outline btn-small">
+                  Review
+                </Link>
                 <button className="btn btn-blue btn-small" onClick={() => toggleFlag(key)}>
                   <Flag size={13} /> {flagged.includes(key) ? 'Flagged' : 'Flag'}
                 </button>

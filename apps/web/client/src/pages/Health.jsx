@@ -95,7 +95,12 @@ export default function Health() {
         )}
 
         <div className="health-actions">
-          <button className="btn btn-teal" type="button" onClick={check} disabled={state === 'loading'}>
+          <button
+            className="btn btn-teal"
+            type="button"
+            onClick={check}
+            disabled={state === 'loading'}
+          >
             <Activity size={16} /> Re-check
           </button>
           <Link to="/" className="btn btn-dark">

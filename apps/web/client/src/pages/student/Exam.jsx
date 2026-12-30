@@ -36,10 +36,16 @@ export default function Exam() {
       <div className="student-page">
         <InterfaceSelector />
         <div className="student-wrap">
-          <div className="logo-tile" style={{ background: '#12a35f', color: '#fff' }}><Check size={26} /></div>
+          <div className="logo-tile" style={{ background: '#12a35f', color: '#fff' }}>
+            <Check size={26} />
+          </div>
           <h1>Exam submitted</h1>
-          <p className="student-tag">Your {answeredCount} answers were recorded. Your proctor will review the session.</p>
-          <Link to="/" className="btn btn-blue">Back to home</Link>
+          <p className="student-tag">
+            Your {answeredCount} answers were recorded. Your proctor will review the session.
+          </p>
+          <Link to="/" className="btn btn-blue">
+            Back to home
+          </Link>
         </div>
       </div>
     );
@@ -57,17 +63,25 @@ export default function Exam() {
         <div className="exam-right">
           <span className="monitoring">Monitoring Active</span>
           <span className="timer">{formatTime(secondsLeft)}</span>
-          <button className="btn btn-red btn-small" onClick={() => setConfirming(true)}>Submit Exam</button>
+          <button className="btn btn-red btn-small" onClick={() => setConfirming(true)}>
+            Submit Exam
+          </button>
         </div>
       </header>
 
       <div className="exam-body">
         <main className="exam-main">
           <div className="exam-meta">
-            <span>Question {current + 1} of {questions.length}</span>
-            <span>{answeredCount} answered · {unanswered} remaining</span>
+            <span>
+              Question {current + 1} of {questions.length}
+            </span>
+            <span>
+              {answeredCount} answered · {unanswered} remaining
+            </span>
           </div>
-          <div className="progress"><i style={{ width: `${((current + 1) / questions.length) * 100}%` }} /></div>
+          <div className="progress">
+            <i style={{ width: `${((current + 1) / questions.length) * 100}%` }} />
+          </div>
 
           <span className="q-tag">QUESTION {current + 1}</span>
           <h2>{q.text}</h2>
@@ -84,10 +98,18 @@ export default function Exam() {
           ))}
 
           <div className="exam-nav">
-            <button className="btn btn-outline" disabled={current === 0} onClick={() => setCurrent(current - 1)}>
+            <button
+              className="btn btn-outline"
+              disabled={current === 0}
+              onClick={() => setCurrent(current - 1)}
+            >
               <ChevronLeft size={15} /> Previous
             </button>
-            <button className="btn btn-blue" disabled={current === questions.length - 1} onClick={() => setCurrent(current + 1)}>
+            <button
+              className="btn btn-blue"
+              disabled={current === questions.length - 1}
+              onClick={() => setCurrent(current + 1)}
+            >
               Next Question <ChevronRight size={15} />
             </button>
           </div>
@@ -95,11 +117,28 @@ export default function Exam() {
 
         <aside className="exam-side">
           <p className="side-title">MONITORING</p>
-          <div className="monitor-row"><span><Camera size={14} /> Camera</span><b>Active</b></div>
-          <div className="monitor-row"><span><Mic size={14} /> Microphone</span><b>Active</b></div>
-          <div className="monitor-row"><span><Activity size={14} /> AI Proctoring</span><b>Active</b></div>
+          <div className="monitor-row">
+            <span>
+              <Camera size={14} /> Camera
+            </span>
+            <b>Active</b>
+          </div>
+          <div className="monitor-row">
+            <span>
+              <Mic size={14} /> Microphone
+            </span>
+            <b>Active</b>
+          </div>
+          <div className="monitor-row">
+            <span>
+              <Activity size={14} /> AI Proctoring
+            </span>
+            <b>Active</b>
+          </div>
 
-          <p className="side-title" style={{ marginTop: 26 }}>QUESTIONS</p>
+          <p className="side-title" style={{ marginTop: 26 }}>
+            QUESTIONS
+          </p>
           <div className="q-grid">
             {questions.map((_, i) => (
               <button
@@ -113,8 +152,12 @@ export default function Exam() {
             ))}
           </div>
           <div className="legend">
-            <span><i /> Current</span>
-            <span><i className="green" /> Answered</span>
+            <span>
+              <i /> Current
+            </span>
+            <span>
+              <i className="green" /> Answered
+            </span>
           </div>
         </aside>
       </div>
@@ -125,13 +168,23 @@ export default function Exam() {
             <h3>Submit Exam?</h3>
             <p>Please review your progress before submitting.</p>
             <div className="count-pair">
-              <div className="answered-box"><b>{answeredCount}</b>Answered</div>
-              <div className="left-box"><b>{unanswered}</b>Unanswered</div>
+              <div className="answered-box">
+                <b>{answeredCount}</b>Answered
+              </div>
+              <div className="left-box">
+                <b>{unanswered}</b>Unanswered
+              </div>
             </div>
-            <p>Time remaining: <span className="mono">{formatTime(secondsLeft)}</span></p>
+            <p>
+              Time remaining: <span className="mono">{formatTime(secondsLeft)}</span>
+            </p>
             <div className="confirm-actions">
-              <button className="btn btn-outline" onClick={() => setConfirming(false)}>Cancel</button>
-              <button className="btn btn-red" onClick={() => setSubmitted(true)}>Submit Exam</button>
+              <button className="btn btn-outline" onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-red" onClick={() => setSubmitted(true)}>
+                Submit Exam
+              </button>
             </div>
           </div>
         </div>

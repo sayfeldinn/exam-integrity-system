@@ -26,18 +26,32 @@ export default function SiteLayout() {
       <header className="site-nav">
         <div className="nav-inner">
           <Link to="/" className="site-logo" onClick={() => setMenuOpen(false)}>
-            <span className="logo-mark"><Shield size={18} /></span>
+            <span className="logo-mark">
+              <Shield size={18} />
+            </span>
             ExamGuard AI
           </Link>
 
           <nav className={`site-links ${menuOpen ? 'open' : ''}`}>
-            <NavLink to="/product" className={linkClass} onClick={() => setMenuOpen(false)}>Our Product</NavLink>
-            <a href="/#interfaces" onClick={goToInterfaces}>Try Demo</a>
-            <NavLink to="/contact" className={linkClass} onClick={() => setMenuOpen(false)}>Contact</NavLink>
-            <a href="/#interfaces" className="btn btn-teal nav-cta" onClick={goToInterfaces}>Get Started</a>
+            <NavLink to="/product" className={linkClass} onClick={() => setMenuOpen(false)}>
+              Our Product
+            </NavLink>
+            <a href="/#interfaces" onClick={goToInterfaces}>
+              Try Demo
+            </a>
+            <NavLink to="/contact" className={linkClass} onClick={() => setMenuOpen(false)}>
+              Contact
+            </NavLink>
+            <a href="/#interfaces" className="btn btn-teal nav-cta" onClick={goToInterfaces}>
+              Get Started
+            </a>
           </nav>
 
-          <button className="nav-burger" aria-label="Toggle menu" onClick={() => setMenuOpen(!menuOpen)}>
+          <button
+            className="nav-burger"
+            aria-label="Toggle menu"
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
             {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>

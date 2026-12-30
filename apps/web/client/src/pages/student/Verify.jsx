@@ -22,45 +22,95 @@ export default function Verify() {
     <div className="student-page">
       <InterfaceSelector />
       <div className="student-wrap wide">
-        <Steps current={2} title="Identity Verification" subtitle="We need to confirm your identity before starting the exam." />
+        <Steps
+          current={2}
+          title="Identity Verification"
+          subtitle="We need to confirm your identity before starting the exam."
+        />
 
         <div className="panel compact">
           <div className={`camera ${state === 'idle' ? '' : state}`}>
             {state === 'idle' && (
               <div className="camera-inner">
-                <div className="face-circle"><User size={24} /></div>
+                <div className="face-circle">
+                  <User size={24} />
+                </div>
                 Camera preview will appear here
               </div>
             )}
-            {state !== 'idle' && <div className="face-circle" style={{ margin: 0 }}><User size={24} /></div>}
-            {scanning && <span className="camera-badge"><Loader2 size={13} className="spin" style={{ color: '#fff' }} /> Detecting face...</span>}
-            {verified && <span className="camera-badge"><Check size={13} /> Face Detected &amp; Verified</span>}
+            {state !== 'idle' && (
+              <div className="face-circle" style={{ margin: 0 }}>
+                <User size={24} />
+              </div>
+            )}
+            {scanning && (
+              <span className="camera-badge">
+                <Loader2 size={13} className="spin" style={{ color: '#fff' }} /> Detecting face...
+              </span>
+            )}
+            {verified && (
+              <span className="camera-badge">
+                <Check size={13} /> Face Detected &amp; Verified
+              </span>
+            )}
           </div>
 
           <div className="check-chips">
             <div className={`check-chip ${verified ? 'ok' : scanning ? 'active' : ''}`}>
-              {verified ? <CheckCircle2 size={14} /> : scanning ? <Loader2 size={14} className="spin" /> : <span className="chip-ring" />} Face Detection
+              {verified ? (
+                <CheckCircle2 size={14} />
+              ) : scanning ? (
+                <Loader2 size={14} className="spin" />
+              ) : (
+                <span className="chip-ring" />
+              )}{' '}
+              Face Detection
             </div>
             <div className={`check-chip ${verified ? 'ok' : ''}`}>
-              {verified ? <CheckCircle2 size={14} /> : <span className="chip-ring" />} ID Verification
+              {verified ? <CheckCircle2 size={14} /> : <span className="chip-ring" />} ID
+              Verification
             </div>
           </div>
 
           <div className="instructions">
             <h4>Instructions</h4>
-            • Position your face in the center of the frame<br />
-            • Ensure good lighting — avoid backlighting<br />
-            • Remove hats, sunglasses, or face coverings<br />
-            • Look directly at the camera
+            • Position your face in the center of the frame
+            <br />
+            • Ensure good lighting — avoid backlighting
+            <br />
+            • Remove hats, sunglasses, or face coverings
+            <br />• Look directly at the camera
           </div>
 
-          {verified && <div className="notice good"><CheckCircle2 size={15} /> Identity Confirmed</div>}
+          {verified && (
+            <div className="notice good">
+              <CheckCircle2 size={15} /> Identity Confirmed
+            </div>
+          )}
 
           {verified ? (
-            <button className="btn btn-blue big-btn" onClick={() => navigate('/student/permissions')}>Continue</button>
+            <button
+              className="btn btn-blue big-btn"
+              onClick={() => navigate('/student/permissions')}
+            >
+              Continue
+            </button>
           ) : (
-            <button className="btn btn-blue big-btn" disabled={scanning} onClick={() => setState('scanning')}>
-              {scanning ? <><Loader2 size={16} className="spin" style={{ color: '#fff' }} /> Verifying Identity...</> : <><Camera size={17} /> Start Verification</>}
+            <button
+              className="btn btn-blue big-btn"
+              disabled={scanning}
+              onClick={() => setState('scanning')}
+            >
+              {scanning ? (
+                <>
+                  <Loader2 size={16} className="spin" style={{ color: '#fff' }} /> Verifying
+                  Identity...
+                </>
+              ) : (
+                <>
+                  <Camera size={17} /> Start Verification
+                </>
+              )}
             </button>
           )}
         </div>

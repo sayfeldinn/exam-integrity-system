@@ -1,9 +1,13 @@
 import { useState } from 'react';
 
 const options = [
-  { key: 'email', title: 'Email alerts',      note: 'Get an email when a High risk event is detected' },
-  { key: 'sound', title: 'Sound alerts',      note: 'Play a sound for new violations' },
-  { key: 'auto',  title: 'Auto-flag events',  note: 'Flag events above 90% confidence automatically' },
+  { key: 'email', title: 'Email alerts', note: 'Get an email when a High risk event is detected' },
+  { key: 'sound', title: 'Sound alerts', note: 'Play a sound for new violations' },
+  {
+    key: 'auto',
+    title: 'Auto-flag events',
+    note: 'Flag events above 90% confidence automatically',
+  },
 ];
 
 export default function Settings() {
