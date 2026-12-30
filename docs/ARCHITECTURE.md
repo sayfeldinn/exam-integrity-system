@@ -1,129 +1,172 @@
-# Architecture — AI-Based Online Exam Integrity System (v0)
+# Architecture — AI-Based Online Exam Integrity System (v0.1)
 
-> M0 stub — service diagram, repo tree, DB tables v0, auth stub, compose topology.
-> Created in `M0-4` `M0:110`, reviewed per DoD `M0:64` (1 CV + 1 Full-Stack).
-> Canonical data contract lives in `docs/API_CONTRACT.md` (see `M0-19` `M0:136`).
+> Updated at M0 close (2026-12-30). Canonical data contract lives in
+> `docs/API_CONTRACT.md` (v0.2.0); database design in `docs/database_design.md` (v0.1).
+> Service diagram, repo tree, schema summary, auth stub, compose topology.
 
-## 1. Service Diagram (v0)
+## 1. Service Diagram
 
 ```
-Browser (Next.js apps/web)
-   │ getUserMedia (WebRTC video/audio) + screen/tab events
-   │ fetch NEXT_PUBLIC_API_URL/api/v1/* (client-side, CORS)
+Browser (React 18 + Vite 6, apps/web/client)
+   │ getUserMedia (WebRTC video/audio) + screen/tab events (future milestones)
+   │ fetch VITE_API_URL/api/v1/* (client-side, CORS; no proxy)
    ▼
-services/api (FastAPI)  ──► PostgreSQL (students/sessions/violations)
-   │  ▲  │                     ▲
-   │  │  └── JWT (future M1)  │
-   │  │                       │
+services/api (FastAPI, Python 3.11.8, uv)  ──► PostgreSQL 16 (22 tables, Alembic head e8b3f0c7a164)
+   │  ▲  │
+   │  │  └── JWT auth (M1) — health is public in M0
+   │  │
    │  └── WebSockets (future M2+) ──► Proctor Dashboard (apps/web)
    │
    ├──► services/cv-identity (future: face detection/recognition, liveness)
    ├──► services/cv-objects  (future: YOLO phone/person)
    ├──► services/audio       (future: VAD, noise)
-   └──► services/risk-engine (future: risk fusion, Gemini, reports)
-
-packages/shared — single source of truth types (M0-19 M0:136)
-infra — docker-compose.yml wiring api + web + postgres (M0-27 M0:166) + .env.example (M0-8 M0:114)
+   └──► services/risk-engine (future: risk fusion, assistant, reports)
 ```
 
-**Boundaries v0 (M0):**
-- `services/api` owns DB + migrations (`alembic`), auth stub, `/api/v1/health` (public).
-- `apps/web` owns UI shell + client fetch of health with fallback `API unreachable`.
-- CV/audio/risk-engine are **placeholders** (`.gitkeep`) — no code, no containers in M0. Their real work starts M1 after `API_CONTRACT.md` frozen.
-- `packages/shared` types imported by both `services/api/schemas` and `apps/web/client/src/lib/api.ts` (DoD `M0:49`).
+**Boundaries at M0:**
+- `services/api` owns DB models + Alembic migrations, settings, `/api/v1/health` (public) + `/health` redirect, CORS. `routers/` and `schemas/` are placeholders for M1 endpoints.
+- `apps/web/client` is the React 18 + Vite 6 SPA (port 5173 dev, nginx + static build in Docker), with `/health` live status page. `apps/web/server` is an optional legacy Express demo, not part of the stack.
+- CV/audio/risk-engine service folders are **placeholders** (`.gitkeep`); their experimental work lives under `research/` until graduation.
+- `packages/shared` holds typed contract definitions (`types/user.ts`, `types/session.ts`, `types/violation.ts`, `types/ai-event.ts`, `violation.py`) and the OpenAPI export helper. `api.ts` re-exports these types.
 
-## 2. Repo Tree (v0)
+## 2. Repo Tree
 
 ```
 exam-integrity-system/
 ├── apps/
-│   ├── web/                 # Next.js (M0-21..M0-25)
-│   └── mobile-proctor/      # Flutter — future empty (M0-1 .gitkeep)
+│   ├── web/
+│   │   ├── client/          # React 18 + Vite 6 app; Dockerfile (node:20 build → nginx)
+│   │   └── server/          # Legacy Express demo (optional)
+│   └── mobile-proctor/      # Flutter — future (placeholder)
 ├── services/
-│   ├── api/                 # FastAPI (M0-14..M0-20) — main.py, routers/, models/, schemas/, core/config.py
-│   ├── cv-identity/         # .gitkeep (M0-1)
-│   ├── cv-objects/          # .gitkeep
-│   ├── audio/               # .gitkeep
-│   └── risk-engine/         # .gitkeep
-├── research/                # experimental features — validated here before graduation to services/
-│   ├── README.md            # convention docs
-│   ├── face_recognition/    # Jana — enrollment + recognition spike (needs review fixes)
-│   └── face_monitor/        # Jana — MediaPipe visibility monitor (superseded)
+│   ├── api/                 # FastAPI, 22 models, 11 Alembic migrations, uv.lock, Dockerfile
+│   ├── cv-identity/         # placeholder
+│   ├── cv-objects/          # placeholder
+│   ├── audio/               # placeholder
+│   └── risk-engine/         # placeholder
+├── research/                # Experimental ML: face_recognition, face_monitor, phone_detection
 ├── packages/
-│   └── shared/              # types/violation.ts, types/session.ts (M0-19)
+│   └── shared/              # Canonical TS types + Python enums + OpenAPI export
 ├── infra/
-│   ├── docker-compose.yml   # M0-27 wiring api+web+postgres, healthcheck, pgdata, app_net
-│   └── .env.example         # M0-8 canonical 10 vars
+│   ├── docker-compose.yml   # postgres + api + web; healthchecks, pgdata, app_net, redis stub
+│   └── .env.example         # canonical env contract
 ├── scripts/
-│   ├── verify-setup.sh      # M0-28 OS checks
-│   └── verify-setup.ps1
+│   ├── verify-setup.sh      # Linux/macOS/WSL checks
+│   └── verify-setup.ps1     # Windows PowerShell checks
 ├── docs/
-│   ├── PROJECT_CONTEXT.md
-│   ├── STARTING_PLAN.md     # 10-min pointer → milestones/M0
-│   ├── milestones/
-│   │   ├── M0_IMPLEMENTATION_PLAN.md  # M0 canonical (M0:21-96 DoD)
-│   │   └── README.md                  # index of M0–M6
-│   ├── ARCHITECTURE.md      # this file
-│   ├── API_CONTRACT.md      # M0-19 freeze
-│   ├── ONBOARDING.md        # M0-28 OS matrix
-│   ├── PROGRESS_LOG.md
-│   └── supervisor-log.md
+│   ├── PROJECT_CONTEXT.md / STARTING_PLAN.md / REQUIREMENTS_ANALYSIS.md
+│   ├── ARCHITECTURE.md / API_CONTRACT.md / database_design.md
+│   ├── ONBOARDING.md / PROGRESS_LOG.md / supervisor-log.md
+│   └── milestones/          # M0 / M1 plans, README index, BOARD snapshot
 ├── .github/
-│   ├── workflows/ci.yml     # M0-29 lint on PR
+│   ├── workflows/ci.yml     # api, compose, web jobs
 │   └── ISSUE_TEMPLATE.md
-├── CONTRIBUTING.md          # M0-5 branch + workflow + Ruleset
-├── CODEOWNERS               # M0-6 sayfeldinn required
-├── .gitignore / .dockerignore / .editorconfig
-├── .nvmrc (20) / .python-version (3.11.8)
-└── LICENSE (MIT)
+├── .pre-commit-config.yaml
+├── CONTRIBUTING.md / CODEOWNERS / LICENSE
+└── .gitignore / .dockerignore / .editorconfig / .nvmrc / .python-version
 ```
 
-## 3. DB Tables v0 (M0-18)
+## 3. Database Schema v0.1
 
-Migrated via `alembic` — `alembic current == head`, `psql \dt` shows 3 tables. Full DDL in `M0-18` `M0:135` and `docs/API_CONTRACT.md`.
+Defined in `docs/database_design.md` v0.1; implemented as SQLAlchemy models in
+`services/api/models/` and 11 Alembic migrations (head `e8b3f0c7a164`, 22 domain
+tables + `alembic_version`).
 
-**`students`** — `id PK`, `name`, `university_id UNIQUE`, `registered_photo_ref`, `hashed_password`, `role enum (student/proctor/admin)`, `created_at`, indexes on `university_id`.
+| Group | Tables |
+|---|---|
+| Accounts | `users`, `user_roles`, `refresh_tokens`, `students` |
+| Academics | `courses`, `course_enrollments`, `course_instructors` |
+| Exams | `exams`, `exam_enrollments`, `proctor_assignments` |
+| Sessions | `exam_sessions`, `connection_events` |
+| Detection | `ai_events`, `violations`, `violation_events` |
+| Recordings | `recordings`, `violation_clips` |
+| Risk | `risk_weights`, `risk_snapshots` |
+| Reports | `incident_reports` |
+| Platform | `notifications`, `audit_logs` |
 
-**`sessions`** — `id PK`, `student_id FK→students`, `exam_id`, `start_time`, `status enum (pending/active/ended)`, `created_at`, indexes on `student_id`, `status`.
+**Enums** (`services/api/models/enums.py`): `UserRole` (student/instructor/proctor),
+`SessionStatus` (waiting/in_progress/submitted/terminated), `ExamStatus`
+(draft/published/cancelled), `ConnectionEventType` (network_loss/client_closed),
+`AiEventSource` (vision/audio/client), `AiEventType` (phone_detected,
+multiple_faces, face_absent, head_turn, voice_detected, tab_switch),
+`ViolationType` (phone/person/face_loss/head_turn/voice/noise/screen_leave),
+`ViolationStatus` (suspected/confirmed/dismissed), `NotificationType`,
+`RiskBand` (normal/review/high).
 
-**`violations`** — `id PK`, `session_id FK→sessions`, `type enum (phone/person/face_loss/head_turn/voice/noise/screen_leave)`, `timestamp`, `risk_contribution float CHECK 0-1`, `confidence float`, `meta jsonb`, indexes on `session_id`, `timestamp`, `type`.
+**Constraints & invariants already migrated:** UUID PKs, case-insensitive unique
+user email (`lower(email)`), one exam session per student/exam, exam
+`scheduled_end_at > scheduled_start_at`, confidence in `[0,1]`, risk score in
+`[0,100]`, weight in `[0,100]`, time-order checks on connection events /
+recordings / clips, one-to-one violation event links and report snapshot.
 
-Extensions in M1+ (not M0): `students.embedding`, `sessions.liveness_score`, `violations` additional types.
+**Pending (M1):** `face_references` and `identity_verifications` are designed in
+`docs/database_design.md` §7.2 but not yet modeled/migrated; the additional
+CHECK constraints / partial unique index / audit append-only privileges from the
+database design migration plan are future migrations (never edit shared
+migrations).
 
-## 4. Auth Flow Stub (v0 → M1)
+## 4. Auth Flow (v0.1 stub → M1)
 
-- **M0:** `GET /api/v1/health` is **public** (no auth) `M0:32`. `JWT_SECRET` exists in `infra/.env.example` but not enforced. Roles stubbed in `students.role`.
-- **M1+:** `POST /api/v1/auth/login` → JWT issuance (`python-jose`, `passlib[bcrypt]` per `M0-14` pins), `dependencies.get_current_user` guards `/api/v1/*` (except health). Role-based access (student/proctor/admin) per `PROJECT_CONTEXT.md:114-115`.
+- **M0:** only `GET /api/v1/health` and `GET /health` exist; health is public.
+  `JWT_SECRET` is required at startup (`core/config.py` fails fast) but JWT
+  issuance/verification is not implemented yet.
+- **M1:** `POST /api/v1/auth/login` (Student ID or email + password) issues
+  short-lived access tokens + rotating refresh tokens stored hashed in
+  `refresh_tokens`; `dependencies.get_current_user` guards `/api/v1/*`; role and
+  resource-level authorization via `user_roles`, `course_instructors`,
+  `proctor_assignments`, `students` (see `docs/database_design.md` §3.1).
 
 ## 5. API Contract Pointer
 
-Canonical JSON fields, enums, and `GET /api/v1/health` OpenAPI snippet are frozen in `docs/API_CONTRACT.md` (`M0-19` `M0:136`) and `packages/shared` types. See also `CONTRIBUTING.md:4` workflow.
+Canonical JSON shapes, enums, and the `GET /api/v1/health` OpenAPI snippet are
+frozen in `docs/API_CONTRACT.md` v0.2.0 and mirrored in `packages/shared/`.
+`GET /api/v1/health` → ` {"status":"ok","database":"healthy"}`; degraded →
+`{"status":"degraded","database":"unhealthy: ..."}`.
 
-## 6. Compose Topology (v0)
+## 6. Compose Topology (v0.1)
 
 ```
+name: exam-integrity
 services:
   postgres:
     image: postgres:16-alpine
-    healthcheck: pg_isready -U $POSTGRES_USER
-    volumes: [pgdata:/var/lib/postgresql/data]
-  api:
-    build: services/api/Dockerfile (python:3.11-slim, HEALTHCHECK curl /api/v1/health)
-    depends_on: postgres: {condition: service_healthy}
     env_file: infra/.env
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: pg_isready -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB
+    networks: [app_net]
+  api:
+    build: services/api (python:3.11.8-slim, uv sync --frozen --no-dev)
+    command: uv run --no-sync alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000
+    env_file: infra/.env
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
+    depends_on: postgres: {condition: service_healthy}
+    healthcheck: python urllib GET http://localhost:8000/api/v1/health
+    networks: [app_net]
   web:
-    build: apps/web/Dockerfile (node:20-alpine multi-stage)
-    env: NEXT_PUBLIC_API_URL
-    ports: ["3000:3000"]
-    depends_on: [api]
+    build: apps/web/client (node:20-alpine build with ARG VITE_API_URL → nginx:1.27-alpine)
+    ports: ["127.0.0.1:${WEB_PORT:-5173}:80"]
+    depends_on: api: {condition: service_healthy}
+    networks: [app_net]
 volumes: pgdata
-networks: app_net
-# redis: image: redis:7-alpine # post-MVP M4 — one uncomment (M0-27 stub)
+networks: app_net (bridge)
+# redis: image: redis:7-alpine # post-MVP M4 — commented stub in compose
 ```
 
-Validation: `docker compose -f infra/docker-compose.yml config` after `cp infra/.env.example infra/.env` (`M0-8`).
+Validation: `cp infra/.env.example infra/.env && docker compose -f infra/docker-compose.yml config --quiet`.
+
+## 7. CI & Branch Protection
+
+`.github/workflows/ci.yml` runs 3 jobs on every PR and on pushes to
+`develop`/`main`:
+- **api** — `uv sync --frozen`, `ruff check`, `black --check`, `compileall`, `alembic history`
+- **compose** — `cp infra/.env.example infra/.env && docker compose config --quiet`
+- **web** — `npm ci`, `npm run lint`, `npm run build`
+
+`Protect main` ruleset enforces PR + 1 approval + these three status checks +
+branch up-to-date + conversation resolution (squash only); `Protect release tags`
+guards `refs/tags/v*`. See `CONTRIBUTING.md`.
 
 ---
 
-*Update this file per milestone — keep v0 as snapshot, append v1 decisions.*
+*Update this file per milestone — keep v0.x snapshots in history via git; append v1 decisions when the architecture changes.*

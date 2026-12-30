@@ -1,0 +1,32 @@
+# M0-29: pre-commit hooks — same gates as CI, pinned tool versions.
+# Install once:  uv tool install pre-commit  (or pipx install pre-commit)
+#                pre-commit install
+# Run manually:  pre-commit run --all-files
+default_install_hook_types: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (services/api)
+        entry: uv run --directory services/api ruff check --fix .
+        language: system
+        pass_filenames: false
+        files: ^services/api/.*\.py$
+      - id: black
+        name: black (services/api)
+        entry: uv run --directory services/api black .
+        language: system
+        pass_filenames: false
+        files: ^services/api/.*\.py$
+      - id: web-lint
+        name: eslint (apps/web/client)
+        entry: npm --prefix apps/web/client run lint
+        language: system
+        pass_filenames: false
+        files: ^apps/web/client/(src/.*\.(js|jsx|ts|tsx)|eslint\.config\.js|vite\.config\.js)$
+      - id: web-prettier
+        name: prettier (apps/web/client)
+        entry: npm --prefix apps/web/client exec -- prettier --check .
+        language: system
+        pass_filenames: false
+        files: ^apps/web/client/.*\.(js|jsx|ts|tsx|json|css|html|md)$

@@ -1,6 +1,14 @@
-# Board Setup — Manual Checklist (M0-11)
+# Board Setup — Manual Checklist (M0-11) — COMPLETED 2026-12-30
 
-> `M0-11` `docs/milestones/M0_IMPLEMENTATION_PLAN.md:117` — GitHub Projects board creation is **manual** because the current token lacks `project` scope (`createProjectV2` requires `project` + `read:project`, but token has `gist,repo,workflow` — see log `INSUFFICIENT_SCOPES`). Milestones + labels + 21 issues are already live via API; this doc is the 1-min UI checklist to finish the board, then you use it for `M0-14..M0-34` `M0:131-182`.
+> **Status: DONE.** On 2026-12-30 the `project` scope was available, so the Projects
+> V2 board was created via API: https://github.com/users/sayfeldinn/projects/4
+> ("exam-integrity-system Board", linked to the repo) with Status options
+> Backlog → This Sprint → In Progress → In Review (PR open) → Done, custom field
+> `Area`, WIP limits documented in the project description, and all M0 (`#1`–`#21`)
+> + M1 (`#69`–`#80`) issues added. Tag protection is also active via the
+> `Protect release tags` ruleset (`refs/tags/v*`).
+>
+> This file is kept as the historical manual runbook for future boards/projects.
 
 ## Already Done via API (no manual step)
 

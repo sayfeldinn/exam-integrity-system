@@ -18,7 +18,7 @@ The **AI-Based Online Exam Integrity System** (branded in design prototype as **
 ## 2. Project Scope & Strategy
 
 ### 2.1 Web-First Scope
-- **Student Exam Client:** Strictly browser-based desktop/laptop application built on **Next.js**. Mobile exam-taking is deliberately omitted because core integrity controls (browser lockdown, tab switching detection, multi-window events, Alt+Tab monitoring, and dual-peripheral streaming) are strictly bound to desktop/laptop environments.
+- **Student Exam Client:** Strictly browser-based desktop/laptop application built on **React 18 + Vite 6** (original spec said Next.js; switched during M0 — see `docs/PROJECT_CONTEXT.md` §9). Mobile exam-taking is deliberately omitted because core integrity controls (browser lockdown, tab switching detection, multi-window events, Alt+Tab monitoring, and dual-peripheral streaming) are strictly bound to desktop/laptop environments.
 - **Proctor Interface:** Web-based operational dashboard. (A mobile companion app in Flutter is designated as a future extension and will consume the identical FastAPI endpoints).
 
 ### 2.2 Phased Delivery: MVP vs. Full Vision
@@ -165,6 +165,11 @@ graph TD
 ## 7. Data Models & API Contracts
 
 ### 7.1 Database Schema (v0 migrated via Alembic)
+
+> **Implementation note (2026-12-30):** the schema below is the original M0
+> v0 design (`students`/`sessions`/`violations`). It was superseded during M0
+> by `docs/database_design.md` v0.1 (24-entity design, 22 tables migrated in
+> `services/api`, head `e8b3f0c7a164`) and `docs/API_CONTRACT.md` v0.2.0.
 
 ```mermaid
 erDiagram
