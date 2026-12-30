@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, Uuid, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Uuid, func
 from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +13,12 @@ from models.enums import ExamStatus
 
 class Exam(Base):
     __tablename__ = "exams"
+    __table_args__ = (
+        CheckConstraint(
+            "scheduled_end_at > scheduled_start_at",
+            name="ck_exams_end_after_start",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     course_id: Mapped[UUID] = mapped_column(
