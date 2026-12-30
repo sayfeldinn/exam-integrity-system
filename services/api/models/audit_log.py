@@ -32,7 +32,9 @@ class AuditLog(Base):
     entity_id: Mapped[UUID | None] = mapped_column(Uuid, nullable=True)
     # Attribute is named details, because "metadata" is reserved by SQLAlchemy.
     # The column in PostgreSQL is still named "metadata".
-    details: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSONB, nullable=True)
+    details: Mapped[dict[str, Any] | None] = mapped_column(
+        "metadata", JSONB, nullable=True
+    )
     ip_address: Mapped[str | None] = mapped_column(INET, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -40,4 +42,3 @@ class AuditLog(Base):
         server_default=func.now(),
         index=True,
     )
-    

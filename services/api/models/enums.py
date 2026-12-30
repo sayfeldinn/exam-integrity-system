@@ -13,6 +13,7 @@ class SessionStatus(str, Enum):
     SUBMITTED = "submitted"
     TERMINATED = "terminated"
 
+
 class ConnectionEventType(str, Enum):
     NETWORK_LOSS = "network_loss"
     CLIENT_CLOSED = "client_closed"
@@ -34,7 +35,6 @@ class ExamStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
-
 class AiEventSource(str, Enum):
     VISION = "vision"
     AUDIO = "audio"
@@ -53,7 +53,7 @@ class AiEventType(str, Enum):
 class ViolationStatus(str, Enum):
     SUSPECTED = "suspected"
     CONFIRMED = "confirmed"
-    DISMISSED = "dismissed"  
+    DISMISSED = "dismissed"
 
 
 class NotificationType(str, Enum):
@@ -62,8 +62,8 @@ class NotificationType(str, Enum):
     EXAM_PUBLISHED = "exam_published"
     GENERAL = "general"
 
+
 class RiskBand(str, Enum):
     NORMAL = "normal"
     REVIEW = "review"
-    HIGH = "high"    
-  
+    HIGH = "high"

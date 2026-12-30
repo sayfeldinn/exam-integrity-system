@@ -4,7 +4,16 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, Enum as SqlEnum, ForeignKey, Numeric, String, Uuid, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+    Uuid,
+    func,
+)
+from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models.base import Base
@@ -45,13 +54,19 @@ class AiEvent(Base):
         nullable=False,
     )
     # Null for client events (they are not produced by a model).
-    confidence_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
+    confidence_score: Mapped[Decimal | None] = mapped_column(
+        Numeric(5, 4), nullable=True
+    )
     model_version: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
         server_default=func.now(),
     )
     # Unique: a retried event with the same key is rejected instead of duplicated.
-    idempotency_key: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(
+        String(100), unique=True, nullable=False
+    )

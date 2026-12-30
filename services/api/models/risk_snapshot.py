@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, Enum as SqlEnum, ForeignKey, SmallInteger, Uuid, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, SmallInteger, Uuid, func
+from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models.base import Base
@@ -14,7 +15,10 @@ class RiskSnapshot(Base):
     __tablename__ = "risk_snapshots"
 
     __table_args__ = (
-        CheckConstraint("risk_score >= 0 AND risk_score <= 100", name="ck_risk_snapshots_score_range"),
+        CheckConstraint(
+            "risk_score >= 0 AND risk_score <= 100",
+            name="ck_risk_snapshots_score_range",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)

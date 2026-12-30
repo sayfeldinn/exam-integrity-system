@@ -5,7 +5,8 @@ Revises: c1f7a5d3e920
 Create Date: 2026-12-20 18:00:00
 
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
@@ -13,9 +14,9 @@ from sqlalchemy.dialects import postgresql
 from alembic import op
 
 revision: str = "d2a6b9e4f053"
-down_revision: Union[str, Sequence[str], None] = "c1f7a5d3e920"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "c1f7a5d3e920"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -26,14 +27,30 @@ def upgrade() -> None:
         sa.Column("risk_snapshot_id", sa.Uuid(), nullable=False),
         sa.Column("content", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("generated_by", sa.Uuid(), nullable=False),
-        sa.Column("generated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.ForeignKeyConstraint(["exam_session_id"], ["exam_sessions.id"], ondelete="RESTRICT"),
-        sa.ForeignKeyConstraint(["risk_snapshot_id"], ["risk_snapshots.id"], ondelete="RESTRICT"),
+        sa.Column(
+            "generated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["exam_session_id"], ["exam_sessions.id"], ondelete="RESTRICT"
+        ),
+        sa.ForeignKeyConstraint(
+            ["risk_snapshot_id"], ["risk_snapshots.id"], ondelete="RESTRICT"
+        ),
         sa.ForeignKeyConstraint(["generated_by"], ["users.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("risk_snapshot_id", name="uq_incident_reports_risk_snapshot_id"),
+        sa.UniqueConstraint(
+            "risk_snapshot_id", name="uq_incident_reports_risk_snapshot_id"
+        ),
     )
-    op.create_index("ix_incident_reports_exam_session_id", "incident_reports", ["exam_session_id"], unique=False)
+    op.create_index(
+        "ix_incident_reports_exam_session_id",
+        "incident_reports",
+        ["exam_session_id"],
+        unique=False,
+    )
 
 
 def downgrade() -> None:

@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, UniqueConstraint, Uuid, func
+from sqlalchemy import DateTime, ForeignKey, UniqueConstraint, Uuid, func
+from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
 from models.base import Base
@@ -15,7 +16,9 @@ class ExamSession(Base):
 
     __table_args__ = (
         # One attempt per student per exam.
-        UniqueConstraint("exam_id", "student_user_id", name="uq_exam_sessions_exam_student"),
+        UniqueConstraint(
+            "exam_id", "student_user_id", name="uq_exam_sessions_exam_student"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -42,9 +45,13 @@ class ExamSession(Base):
         server_default=SessionStatus.WAITING.value,
     )
     # Actual entry time. Null until the student enters.
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Submission or termination time. Null while still active.
-    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
