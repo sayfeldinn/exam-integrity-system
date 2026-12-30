@@ -8,6 +8,37 @@
 
 ---
 
+## Sprint 1 (continued) — 2026-12-30 — M0 close
+
+**Milestone:** M0 — Repo & Scaffolding (COMPLETE, released `v0.1.0`)
+
+- Done:
+  - Schema v0.1 landed: 22 SQLAlchemy models + 11 Alembic migrations (`#59`–`#68`, Moatasem/Refaat), latest head `e8b3f0c7a164`; cold `docker compose down -v && up --build` on Linux created 22 domain tables + `alembic_version` (23 total) and ran `alembic upgrade head` automatically.
+  - Web stack running as React 18 + Vite 6 (`apps/web/client`, port 5173, `VITE_API_URL`) with live `/health` page (`#53`, `#54`); Docker image is node:20 build → nginx 1.27, SPA fallback.
+  - Infra PR `#55` reworked + merged to `develop` (`f1f72ee`): API `Dockerfile` (python:3.11.8-slim + uv), client `Dockerfile` + `nginx.conf`, `infra/docker-compose.yml` (postgres 16 + api + web, `env_file`, `pgdata`, `app_net`, commented redis stub), `infra/.env.example` aligned to Vite/5173, CI `.github/workflows/ci.yml`.
+  - First-run race fixed: postgres healthcheck now `pg_isready -h 127.0.0.1` (TCP) so `api` no longer starts during the `initdb` temp-server phase (`b376a90`).
+  - CI 3 jobs green on `#55` run `52799080792` (`api (ruff · black · compile · alembic)`, `compose config validates`, `web (lint · build)`); local cold compose verified 2026-12-30: `/api/v1/health` → `{"status":"ok","database":"healthy"}`, web `/health` HTTP 200, 23 tables, alembic head `e8b3f0c7a164`.
+  - Verification scripts added: `scripts/verify-setup.sh` + `scripts/verify-setup.ps1` (node ≥20, python ≥3.11, uv, git ≥2.40, docker ≥20 + compose + daemon, `.env` warning, ports 5173/8000/5432 from env); `.pre-commit-config.yaml` with ruff/black/eslint/prettier hooks; `web` formatting normalized.
+  - Docs refreshed to reality (React+Vite, 5173, `VITE_API_URL`, uv, 22-table schema, compose details, troubleshooting from M0-33 friction); contract re-frozen as `docs/API_CONTRACT.md` v0.2.0 with `packages/shared` schema v0.1 types (user/session/violation/ai-event); obsolete unimplemented session/violation endpoints withdrawn.
+  - Rulesets activated: `Protect main` (PR, 1 approval, stale dismissal, last-push approval, conversation resolution, required checks `api (ruff · black · compile · alembic)` / `compose config validates` / `web (lint · build)`, branches up to date, squash-only, Admin bypass per-PR only) and `Protect release tags` (`refs/tags/v*`, Admin only). `main` promoted from `develop` via PR and tagged `v0.1.0`.
+  - GitHub Projects V2 board created (`https://github.com/users/sayfeldinn/projects/4`, linked to repo) with columns Backlog / This Sprint / In Progress / In Review (PR open) / Done, WIP limits noted in description, `Area` single-select field; all M0 + M1 issues added.
+  - M1 issues drafted and tagged to `M1 - Enrollment` (`#69`–`#80`, 12 issues) + `docs/milestones/M1_IMPLEMENTATION_PLAN.md` published; M0 milestone closed.
+  - PR cleanup: `#51`/`#52` closed as superseded by the Vite frontend; `#50` phone detection reworked into clean `research/phone_detection/` with attribution and `research/README.md` updated; verified face_recognition pins restored from `fix/sayfeldinn/docs-audit`.
+- In progress / carried over:
+  - Windows/macOS clean `docker compose down -v && up --build` confirmation and the 8-member clone/screenshot round (M0-28/30/31/33 human steps) could not be executed from this single Linux machine; scripts, OS matrix, and troubleshooting were delivered and the remaining confirmation is carried as an M1 onboarding check-in.
+  - `face_references` and `identity_verifications` tables from `docs/database_design.md` §7.2 are not yet migrated — scheduled in M1-01 (`#69`).
+  - Open database-design decisions Q1–Q16 (risk weights, band thresholds, etc.) remain with supervisor/team; not blocking M1 auth/enrollment.
+- Blocked:
+  - None for M0 code/infra. Team-side verification on Windows/macOS requires teammates with those machines.
+- Decisions made this sprint:
+  - Integration flow: feature PRs target `develop`; releases are `develop → main` promotion PRs (squash-merge) + semver tag (`v0.1.0` = M0, `v0.2.0` = M1, `v1.0.0` = defense); rulesets guard `main` and `v*` tags.
+  - Schema v0.1 is the source of truth (`docs/database_design.md`); M0 contract v0.2.0 aligned to it; `packages/shared` carries TS types + Python enums.
+  - Frontend is React 18 + Vite 6 (not Next.js); legacy Express demo in `apps/web/server` is optional and out of the Docker path.
+  - Compose maps ports to `127.0.0.1` only and uses a TCP postgres healthcheck; `api` runs migrations before uvicorn.
+  - Onboarding friction log (M0-33): (1) postgres socket healthcheck race on first run → fixed with `-h 127.0.0.1`; (2) stale face_recognition dependency pins → restored verified set; (3) README/ARCHITECTURE/ONBOARDING still referenced Next.js/3000 → corrected to Vite/5173/`VITE_API_URL`; (4) `.env` requires `DATABASE_URL` + `JWT_SECRET` for any alembic/API command → documented; (5) `VITE_API_URL` is baked at web image build time → documented.
+
+---
+
 ## Sprint 1 — 2026-09-02 – 2026-09-03
 
 **Milestone:** M0 — Repo & Scaffolding (Phase 1 Day 1 — Repo Foundation)
@@ -32,20 +63,5 @@
   - Milestones subfolder `docs/milestones/` (`M0` + `README` index) — `B` migration `2026-09-03` (redirect `docs/M0_IMPLEMENTATION_PLAN.md:554B` for 1 sprint)
   - Empty scaffold dirs kept via `.gitkeep` (`apps/web`, `services/api/*`, `scripts`, `.github/workflows`) until `M0-14`/`M0-21`/`M0-28` (`c7310bf`)
   - Tagging convention `m{0..6}-{slug}` + semver `v0.1.0` … `v1.0.0` — `Admin`-only `v*`/`m*` via tag protection — `v0.0.1` now, release at `M0` green `M0:21-96`
-
-## Sprint 1 — [start date] – [end date]
-
-**Milestone:** M0 — Repo & Scaffolding
-
-- Done:
-  -
-- In progress / carried over:
-  -
-- Blocked:
-  -
-- Decisions made this sprint:
-  -
-
----
 
 <!-- Add new entries above this line, newest on top -->

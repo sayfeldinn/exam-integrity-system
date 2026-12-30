@@ -1,43 +1,47 @@
-# ExamGuard AI — Graduation Project Starter
+# ExamGuard AI — Web Client (React + Vite)
 
-A responsive React + Vite frontend with an Express API starter for the ExamGuard AI interface.
+React 18 + Vite 6 frontend for the ExamGuard AI interface. In Docker it is
+built with Node 20 and served by nginx; locally it runs on port 5173.
 
 ## Requirements
-- Node.js 20+ recommended
+- Node.js 20+ recommended (`.nvmrc` 20)
 - npm
 
 ## Run locally
 
-### 1. Start the API
+### 1. Start the API (FastAPI, port 8000)
+
 ```bash
-cd server
-npm install
-npm run dev
+cp infra/.env.example infra/.env       # from repo root
+cd services/api && uv sync && uv run uvicorn main:app --reload --port 8000
 ```
-API runs on http://localhost:4000
 
 ### 2. Start the frontend
-In another terminal:
+
 ```bash
-cd client
+cd apps/web/client
 cp .env.example .env.local   # sets VITE_API_URL=http://localhost:8000
-npm install
+npm ci
 npm run dev
 ```
+
 Frontend runs on http://localhost:5173
 
 ### 3. Check the live health page
+
 Open http://localhost:5173/health — it fetches `GET /api/v1/health` from the
 FastAPI backend (M0-23/M0-24). Three states: **ok** (green), **degraded**
 (API up, database down — amber), **API unreachable** (red).
 
-> The Express starter in `server/` (port 4000) is optional legacy scaffolding.
-> The real backend is `services/api` (FastAPI, port 8000).
+> The Express starter in `server/` (port 4000) is optional legacy scaffolding
+> and is not used by Docker. The real backend is `services/api` (FastAPI, port 8000).
 
 ## Lint & format
 ```bash
-npm run lint     # eslint (js/jsx)
-npm run format   # prettier --write
+npm run lint              # eslint (js/jsx)
+npx prettier --check .    # prettier check
+npm run format            # prettier --write .
+npm run build             # production build
 ```
 
 ## Included
@@ -57,7 +61,7 @@ npm run format   # prettier --write
 - `pages/proctor/` - dashboard shell plus one file per sidebar page
 - `pages/Mobile.jsx` - proctor mobile app preview
 - `components/` - small shared pieces (pills, avatars, interface selector)
-- `lib/api.ts` - typed fetch client for the FastAPI backend (health, sessions, violations)
+- `lib/api.ts` - typed fetch client for the FastAPI backend (health; contract types re-exported)
 - `styles/` - one stylesheet per area; colours and fonts live in `styles/base.css`
 - `data.js` - demo data used by the screens (only /health talks to the real API so far)
 

@@ -1,5 +1,7 @@
 # Starting Plan — AI-Based Online Exam Integrity System
 
+> **Historical note:** this was the original Day-1 orientation. For current stack/commands see `README.md`, `docs/ONBOARDING.md`, and `docs/ARCHITECTURE.md` (the web client is React + Vite, port 5173, `VITE_API_URL`).
+
 > **10-minute orientation.** Canonical execution spec is `docs/milestones/M0_IMPLEMENTATION_PLAN.md`
 > (Definition of Done `M0:21-96`, Phases `M0:99-186`, Exit Check `M0:349-360`; see also `docs/milestones/README.md`).
 > This file gives the **why and order** for 8 people; `M0` gives the **verifiable

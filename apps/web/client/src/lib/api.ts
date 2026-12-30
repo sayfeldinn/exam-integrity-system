@@ -8,22 +8,28 @@
  * Base URL comes from VITE_API_URL (see .env.example); the browser must reach
  * this URL directly — no server proxy (M0-24 CORS verification).
  */
-import type { ExamSession } from '../../../../../packages/shared/types/session';
-import type { Violation } from '../../../../../packages/shared/types/violation';
+export type {
+  ExamSession,
+  SessionStatus,
+  ExamStatus,
+} from '../../../../../packages/shared/types/session';
+export type {
+  Violation,
+  ViolationStatus,
+  ViolationType,
+} from '../../../../../packages/shared/types/violation';
+export type { User, UserRole, StudentProfile } from '../../../../../packages/shared/types/user';
+export type {
+  AiEvent,
+  AiEventSource,
+  AiEventType,
+} from '../../../../../packages/shared/types/ai-event';
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
 export interface HealthResponse {
   status: 'ok' | 'degraded';
   database: string;
-}
-
-export interface SessionsResponse {
-  sessions: ExamSession[];
-}
-
-export interface ViolationsResponse {
-  violations: Violation[];
 }
 
 /** The API host did not respond at all (down, wrong port, CORS block, network). */
@@ -55,26 +61,5 @@ export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return request<HealthResponse>('/api/v1/health', signal);
 }
 
-/** GET /api/v1/students/{student_id}/sessions */
-export async function getStudentSessions(
-  studentId: string,
-  signal?: AbortSignal,
-): Promise<ExamSession[]> {
-  const data = await request<SessionsResponse>(
-    `/api/v1/students/${encodeURIComponent(studentId)}/sessions`,
-    signal,
-  );
-  return data.sessions;
-}
-
-/** GET /api/v1/sessions/{session_id}/violations */
-export async function getSessionViolations(
-  sessionId: string,
-  signal?: AbortSignal,
-): Promise<Violation[]> {
-  const data = await request<ViolationsResponse>(
-    `/api/v1/sessions/${encodeURIComponent(sessionId)}/violations`,
-    signal,
-  );
-  return data.violations;
-}
+// Contract types for the schema are re-exported above. Endpoint helpers for
+// sessions/violations will be added in M1 together with the API routers.

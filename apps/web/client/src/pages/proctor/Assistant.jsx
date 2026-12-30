@@ -8,7 +8,8 @@ const suggestions = [
   "Summarize today's exam session",
 ];
 
-const greeting = "Hello Dr. Mona! I'm your AI exam integrity assistant. I can help you analyze student behavior, identify risk patterns, and generate summaries. What would you like to know about the current exam session?";
+const greeting =
+  "Hello Dr. Mona! I'm your AI exam integrity assistant. I can help you analyze student behavior, identify risk patterns, and generate summaries. What would you like to know about the current exam session?";
 
 export default function Assistant() {
   const [messages, setMessages] = useState([{ from: 'bot', text: greeting }]);
@@ -33,7 +34,11 @@ export default function Assistant() {
       <div className="chat-scroll">
         {messages.map((m, i) => (
           <div className={`chat-line ${m.from === 'me' ? 'mine' : ''}`} key={i}>
-            {m.from === 'bot' && <span className="bot-icon"><Brain size={17} /></span>}
+            {m.from === 'bot' && (
+              <span className="bot-icon">
+                <Brain size={17} />
+              </span>
+            )}
             <div className="bubble">{m.text}</div>
           </div>
         ))}
@@ -43,7 +48,9 @@ export default function Assistant() {
             <div className="suggest-title">SUGGESTED QUESTIONS</div>
             <div className="suggest-row">
               {suggestions.map((s) => (
-                <button key={s} className="suggest" onClick={() => ask(s)}>{s}</button>
+                <button key={s} className="suggest" onClick={() => ask(s)}>
+                  {s}
+                </button>
               ))}
             </div>
           </>
@@ -51,7 +58,13 @@ export default function Assistant() {
         <div ref={bottomRef} />
       </div>
 
-      <form className="chat-bar" onSubmit={(e) => { e.preventDefault(); ask(draft); }}>
+      <form
+        className="chat-bar"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask(draft);
+        }}
+      >
         <input
           aria-label="Message"
           placeholder="Ask about students, violations, risk patterns..."
