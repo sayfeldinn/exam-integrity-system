@@ -2,28 +2,40 @@
 
 Single source of truth for Exam Integrity System contract types.
 
-Both `services/api/schemas/` and `apps/web/client/src/lib/api.ts` import from this package.
+Both `services/api/schemas/` and `apps/web/client/src/lib/api.ts` mirror/import from this package.
 
 ## Structure
 
 ```
 packages/shared/
   types/
-    user.ts         # User, UserRole, StudentProfile
+    user.ts         # User, UserRole, StudentProfile, StudentProfileResponse/Update
+    auth.ts         # AuthTokens, Login/Refresh/Logout/Patch password request+response types
     session.ts      # ExamSession, SessionStatus, ExamStatus
     violation.ts    # Violation, ViolationType, ViolationStatus
     ai-event.ts     # AiEvent, AiEventSource, AiEventType
+    course.ts       # Course, InstructorAssignment, CourseEnrollment types
+    exam.ts         # Exam, ExamPublishResponse, ExamEnrollment, ProctorAssignment
+    enrollment.ts   # StudentExamItem, RosterStudent, IdentityVerification, FaceReferenceResponse
   violation.py      # Python enums mirroring services/api/models/enums.py
+  check_enums.py    # ENUM parity check (run inside services/api venv)
   export_openapi.py # Export OpenAPI schema from FastAPI app
   README.md
 ```
 
-## Canonical types (schema v0.1 — see `docs/API_CONTRACT.md`)
+## Canonical types (contract v0.3.0 — see `docs/API_CONTRACT.md`)
 
 - **UserRole**: `student | instructor | proctor`
 - **SessionStatus**: `waiting | in_progress | submitted | terminated`
 - **ExamStatus**: `draft | published | cancelled`
-- **ExamSession**: `exam_id`, `student_user_id`, `status`, `started_at`, `ended_at`
+- **VerificationType**: `enrollment | exam_entry`
+- **VerificationStatus**: `passed | failed | needs_review`
+- **User**: account fields + `roles: UserRole[]` (API never exposes password hashes)
+- **StudentProfileResponse**: profile + account display fields (`full_name`, `email`)
+- **Auth**: access JWT (15 min) + rotating opaque refresh token (1 day); `must_change_password`
+- **Course / Exam**: CRUD metadata plus instructor, proctor, and enrollment assignments
+- **FaceReferenceResponse**: active reference metadata + enrollment `IdentityVerification`
+  (encrypted embedding is never returned)
 - **ViolationType**: `phone | person | face_loss | head_turn | voice | noise | screen_leave`
 - **ViolationStatus**: `suspected | confirmed | dismissed`
 - **Violation**: `exam_session_id`, `status`, `is_flagged`, `flagged_by/at`, `reviewed_by/at`
@@ -38,7 +50,8 @@ packages/shared/
 ```ts
 import type { ExamSession } from "../../../packages/shared/types/session";
 import type { Violation } from "../../../packages/shared/types/violation";
-import type { User } from "../../../packages/shared/types/user";
+import type { User, UserRole } from "../../../packages/shared/types/user";
+import type { LoginResponse } from "../../../packages/shared/types/auth";
 ```
 
 ### Python (API schemas)
@@ -47,15 +60,19 @@ import type { User } from "../../../packages/shared/types/user";
 from packages.shared.violation import ViolationStatus, SessionStatus
 ```
 
-> Note: `services/api` runs with its own `pyproject.toml` (no install of the
-> repo-root `packages` package yet); runtime Pydantic schemas mirror these enums
-> and keep the same values. Wiring the shared Python package into the API is an
-> M1 task alongside the first endpoint schemas.
+> `services/api` runs with its own `pyproject.toml` (no install of the repo-root
+> `packages` package); runtime Pydantic schemas mirror these enums and values.
+> `packages/shared/check_enums.py` asserts the mirrored enums stay identical.
 
-### OpenAPI Export
+### Checks
 
 ```bash
-python packages/shared/export_openapi.py > docs/openapi.json
+# Enum parity (needs API deps):
+cd services/api && uv run python ../../packages/shared/check_enums.py
+
+# OpenAPI export (needs DATABASE_URL, JWT_SECRET, FACE_EMBEDDING_KEY):
+DATABASE_URL=... JWT_SECRET=... FACE_EMBEDDING_KEY=... \
+  services/api/.venv/bin/python packages/shared/export_openapi.py > /tmp/openapi.json
 ```
 
 ## Rules

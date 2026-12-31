@@ -1,44 +1,113 @@
 # API Contract
 
-**Version:** v0.2.0 — frozen at M0 close (2026-12-30)
+**Version:** v0.3.0 — frozen at M1 close (2026-12-30)
 
 > **Source of truth for types:** `packages/shared/` (TypeScript + Python enums).
 > **Source of truth for the database schema:** `docs/database_design.md` (v0.1) and the
-> SQLAlchemy models in `services/api/models/` (Alembic head `e8b3f0c7a164`, 22 tables).
+> SQLAlchemy models in `services/api/models/` (Alembic head `f3a1b2c4d5e6`, 24 tables).
 > Changes to this contract must update `packages/shared/` first, then `docs/API_CONTRACT.md`.
+> Canonical OpenAPI export: `python packages/shared/export_openapi.py`.
 
 - **Base URL (local):** `http://localhost:8000` (browser-side `VITE_API_URL`)
 - **Prefix:** `/api/v1`
-- **Content type:** `application/json` (UTF-8)
+- **Content type:** `application/json` (UTF-8), except face-enrollment upload (`multipart/form-data`)
 - **IDs:** UUID v4 strings
 - **Timestamps:** ISO-8601 UTC with timezone (`2026-12-30T12:00:00Z`)
-- **Auth (from M1):** `Authorization: Bearer <access_token>` on every `/api/v1/*`
-  route except `/api/v1/health`. M0 exposes health only.
+- **Auth:** `Authorization: Bearer <access_token>` on every `/api/v1/*` route except
+  `GET /api/v1/health`, `POST /api/v1/auth/login`, and `POST /api/v1/auth/refresh`.
 
 ---
 
-## 1. Implemented endpoints (M0)
+## 1. Authentication & authorization
 
-### `GET /api/v1/health`
+### Tokens
 
-Public health check. Verifies the API process and runs `SELECT 1` against PostgreSQL.
+| Token | Format | Lifetime | Storage / validation |
+|---|---|---|---|
+| Access | JWT (HS256) | 15 minutes (`expires_in: 900`) | Sent as `Authorization: Bearer <token>`. Claims: `sub` (user UUID), `roles` (string array), `type: "access"`, `iat`, `exp`, `jti`. Validated server-side with `JWT_SECRET`; user active state and roles are re-loaded from the DB on every request. |
+| Refresh | Opaque random token | 1 day | Only its SHA-256 hash is stored in `refresh_tokens`. Rotated on every successful `/auth/refresh`: the presented row is locked (`SELECT ... FOR UPDATE`), revoked, and a new token pair is issued. Reuse of a rotated/revoked/expired token returns `401`. |
+
+Passwords are hashed with `bcrypt` (cost factor 12). Imported/provisioned accounts
+have `must_change_password: true`; while set, the account may only call
+`/auth/me`, `/auth/change-password`, and `/auth/logout` — every other protected
+route returns `403` with detail `"Password change required before accessing this resource"`.
+
+Logout revokes the supplied refresh token if it belongs to the authenticated user.
+Access tokens are stateless and expire naturally (or can be discarded client-side).
+
+### Public allowlist (deny-by-default)
+
+Only these routes are unauthenticated:
+
+- `GET /api/v1/health` (and `GET /health` redirect)
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`
+
+Every other `/api/v1/*` route requires a valid access token and a permitted role +
+resource relationship; missing/invalid/expired tokens return `401` with
+`WWW-Authenticate: Bearer`, wrong role/resource returns `403`.
+
+### Role + resource permission matrix (database_design §3.1)
+
+| Route group | Required role / scope |
+|---|---|
+| `/auth/logout`, `/auth/me`, `/auth/change-password` | Any authenticated user (including `must_change_password=true`) |
+| `/students/me`, `/students/me/exams` (GET/PATCH) | `student` (own profile only; `student_code` immutable) |
+| `/students/{student_user_id}` | The student themselves, an `instructor` sharing a course or exam enrollment with the student, or a `proctor` assigned to an exam in which the student is enrolled |
+| `GET /courses` | `instructor` (courses they instruct) or `student` (courses they are enrolled in) |
+| `POST /courses` | Any `instructor` (creator becomes a course instructor; no admin role yet) |
+| `GET /courses/{id}`, `GET /courses/{id}/instructors` | Course instructor or course-enrolled student |
+| `PATCH /courses/{id}`, instructor add/remove, course enroll add/remove, `GET /courses/{id}/students` | Instructor of that course |
+| `POST /courses/{id}/exams` | Instructor of that course |
+| `GET /courses/{id}/exams` | Course instructor (all statuses) or course-enrolled student (published only) |
+| `GET /exams/{id}` | Course instructor, assigned proctor, or enrolled student (published only) |
+| `PATCH /exams/{id}`, `/publish`, `/cancel` | Instructor of the exam's course (draft-only edits; publish is idempotent; cancelled exams cannot be modified/published) |
+| `GET /exams/{id}/proctors` | Course instructor or assigned proctor |
+| `POST/DELETE /exams/{id}/proctors`, `POST/DELETE /exams/{id}/enrollments` | Instructor of the exam's course |
+| `GET /exams/{id}/students` | Course instructor or assigned proctor |
+| `POST /enrollment/face-reference` | `student` with an existing `students` profile |
+
+### Shared error responses
+
+Error bodies use FastAPI's standard shape:
+
+```json
+{ "detail": "Human-readable message" }
+```
+
+| Status | When |
+|---|---|
+| `400 Bad Request` | Domain validation (e.g. missing student profile, wrong role target, bad image bytes, incorrect current password, student not in course) |
+| `401 Unauthorized` | Missing/invalid/expired access token, bad login credentials, inactive account, invalid/expired/revoked refresh token |
+| `403 Forbidden` | Authenticated but wrong role, wrong resource owner/relationship, or `must_change_password=true` on an application route |
+| `404 Not Found` | Referenced resource does not exist (or student profile missing) |
+| `409 Conflict` | Uniqueness or state conflict (duplicate course/exam code, duplicate enrollment/instructor/proctor, last instructor removal, non-draft exam edit, cancelled exam publish/cancel, exam already started enrollment change (BR-5)) |
+| `413 Content Too Large` | Face image exceeds `FACE_MAX_UPLOAD_BYTES` (default 5 MB) |
+| `415 Unsupported Media Type` | Face upload is not JPEG/PNG/WEBP content type |
+| `422 Unprocessable Entity` | Request validation failure, end-before-start schedule, face count != 1, password policy failure, unknown profile fields |
+| `503 Service Unavailable` | Face embedder / optional InsightFace dependencies unavailable |
+
+---
+
+## 2. Implemented endpoints (M0 + M1)
+
+### Health
+
+#### `GET /api/v1/health` (public)
+
+Verifies the API process and runs `SELECT 1` against PostgreSQL. Response shape is
+unchanged from v0.2.0.
 
 **Response `200 OK` — healthy**
 
 ```json
-{
-  "status": "ok",
-  "database": "healthy"
-}
+{ "status": "ok", "database": "healthy" }
 ```
 
 **Response `200 OK` — degraded (API up, database unreachable)**
 
 ```json
-{
-  "status": "degraded",
-  "database": "unhealthy: connection refused"
-}
+{ "status": "degraded", "database": "unhealthy: connection refused" }
 ```
 
 | Field | Type | Notes |
@@ -46,29 +115,432 @@ Public health check. Verifies the API process and runs `SELECT 1` against Postgr
 | `status` | `"ok" \| "degraded"` | `"ok"` only when the DB query succeeds |
 | `database` | `string` | `"healthy"` or `"unhealthy: <error>"` |
 
-### `GET /health`
+#### `GET /health` (public)
 
 `307 Temporary Redirect` → `/api/v1/health`.
 
 ---
 
-## 2. Not yet implemented (M1+)
+### Auth
 
-All other `/api/v1/*` endpoints are added from M1 onward (auth, enrollment,
-courses, exams, sessions, violations, …). The legacy M0 placeholder contract
-(`GET /api/v1/students/{student_id}/sessions` and
-`GET /api/v1/sessions/{session_id}/violations`) was **not implemented** in the
-backend and is withdrawn in v0.2.0 — the `sessions`/`violations` tables were
-replaced by the schema in `docs/database_design.md`. Any new endpoint must:
-1. be implemented under `services/api/routers/` with Pydantic schemas in `services/api/schemas/`;
-2. be added to this document and `packages/shared/` in the same PR;
-3. be JWT-protected unless explicitly public (only health).
+#### `POST /api/v1/auth/login` (public)
+
+Body (`LoginRequest`):
+
+```json
+{ "identifier": "student@example.edu", "password": "TempPassword1!" }
+```
+
+`identifier` accepts an email address (case-insensitive) **or** a `students.student_code`
+(e.g. `20260001`). A successful login records `last_login_at` and issues a new refresh token.
+
+**Response `200 OK` — `LoginResponse`**
+
+```json
+{
+  "access_token": "<jwt>",
+  "refresh_token": "<opaque>",
+  "token_type": "bearer",
+  "expires_in": 900,
+  "must_change_password": false,
+  "user": {
+    "id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+    "full_name": "Ahmed Ali",
+    "email": "ahmed.ali@example.edu",
+    "is_active": true,
+    "must_change_password": false,
+    "last_login_at": "2026-12-30T09:00:00Z",
+    "created_at": "2026-12-30T08:00:00Z",
+    "updated_at": "2026-12-30T09:00:00Z",
+    "roles": ["student"]
+  }
+}
+```
+
+Errors: `401` invalid identifier/password (`"Invalid identifier or password"`),
+`401` inactive account (`"Account is inactive"`), `422` malformed body.
+
+#### `POST /api/v1/auth/refresh` (public)
+
+Body: `{ "refresh_token": "<opaque>" }`
+
+**Response `200 OK` — `RefreshResponse`** has the same fields as `LoginResponse`
+(rotated access + refresh tokens, `must_change_password`, `user`).
+
+Errors: `401` `"Invalid or expired refresh token"` for unknown/expired/revoked tokens;
+`401` inactive account. Presenting a previously rotated token is rejected.
+
+#### `POST /api/v1/auth/logout`
+
+Requires `Authorization: Bearer <access_token>` (also allowed while `must_change_password=true`).
+Body: `{ "refresh_token": "<opaque>" }`. Revokes the token if it belongs to the caller;
+idempotent (unknown/foreign token still returns `200`).
+
+**Response `200 OK` — `MessageResponse`**
+
+```json
+{ "message": "Logged out" }
+```
+
+#### `GET /api/v1/auth/me`
+
+Requires access token (also allowed while `must_change_password=true`).
+
+**Response `200 OK` — `UserResponse`** (same shape as `login.user`).
+
+#### `POST /api/v1/auth/change-password`
+
+Requires access token (also allowed while `must_change_password=true`).
+
+Body (`ChangePasswordRequest`):
+
+```json
+{ "current_password": "TempPassword1!", "new_password": "NewSecurePass9!" }
+```
+
+Rules: current password must verify (`400` `"Current password is incorrect"` otherwise);
+new password must be at least 8 characters, at most 72 UTF-8 bytes, and differ from the
+current password (`422` otherwise). On success, `must_change_password` is cleared.
+
+**Response `200 OK` — `ChangePasswordResponse`**
+
+```json
+{ "message": "Password changed", "must_change_password": false }
+```
 
 ---
 
-## 3. Canonical enums (schema v0.1)
+### Students
 
-Values mirror `services/api/models/enums.py` and `packages/shared/violation.py`.
+#### `GET /api/v1/students/me` — role `student`
+
+**Response `200 OK` — `StudentProfileResponse`**
+
+```json
+{
+  "user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+  "student_code": "20210123",
+  "faculty": "Computers and Data Science",
+  "academic_year": 4,
+  "full_name": "Ahmed Ali",
+  "email": "ahmed.ali@example.edu"
+}
+```
+
+#### `PATCH /api/v1/students/me` — role `student`
+
+Body (`StudentProfileUpdate`, only `faculty` and `academic_year` are editable;
+extra fields such as `student_code` are rejected with `422`):
+
+```json
+{ "faculty": "Engineering", "academic_year": 3 }
+```
+
+Validation: `faculty` ≤ 100 chars (or `null`), `academic_year` 1–10 (or `null`).
+Returns `200 OK` with the updated `StudentProfileResponse`.
+
+#### `GET /api/v1/students/me/exams` — role `student`
+
+Lists **published** exams in which the student is enrolled (`exam_enrollments`), joined
+with exam/course metadata and an optional existing `exam_sessions` row. Draft and
+cancelled exams, and exams without an enrollment, are excluded.
+
+**Response `200 OK` — `StudentExamList`**
+
+```json
+{
+  "items": [
+    {
+      "exam_id": "9b2d0c4e-2f6a-4e8b-8d1c-7a3b5c6d7e8f",
+      "exam_code": "CS401-MID",
+      "title": "CS401 Midterm",
+      "course_id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+      "course_code": "CS-401",
+      "course_name": "Algorithms",
+      "status": "published",
+      "scheduled_start_at": "2027-01-10T09:00:00Z",
+      "scheduled_end_at": "2027-01-10T11:00:00Z",
+      "published_at": "2027-01-02T10:00:00Z",
+      "enrolled_at": "2027-01-02T10:00:00Z",
+      "session_id": null,
+      "session_status": null
+    }
+  ]
+}
+```
+
+#### `GET /api/v1/students/{student_user_id}`
+
+Scoped read (see permission matrix). Returns `200 OK` `StudentProfileResponse`, `403`
+outside scope, `404` if the student profile does not exist.
+
+---
+
+### Courses
+
+#### `POST /api/v1/courses` — role `instructor`
+
+Body (`CourseCreate`, extra fields forbidden):
+
+```json
+{ "course_code": "CS-401", "name": "Algorithms", "department": "Computers and Data Science" }
+```
+
+Creates the course and automatically adds the creator to `course_instructors`.
+`course_code` is globally unique (case-sensitive) — duplicate returns `409`.
+**Response `201 Created`** — `CourseResponse`:
+
+```json
+{
+  "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+  "course_code": "CS-401",
+  "name": "Algorithms",
+  "department": "Computers and Data Science",
+  "created_at": "2026-12-30T08:00:00Z",
+  "updated_at": "2026-12-30T08:00:00Z"
+}
+```
+
+#### `GET /api/v1/courses` — role `instructor` or `student`
+
+Returns only courses the caller instructs (instructor) or is enrolled in (student),
+ordered by `course_code`. **Response `200 OK`** — `{ "items": CourseResponse[] }`.
+
+#### `GET /api/v1/courses/{course_id}` — course instructor or enrolled student
+
+**Response `200 OK`** — `CourseResponse`; `403` outside scope, `404` unknown course.
+
+#### `PATCH /api/v1/courses/{course_id}` — course instructor
+
+Body (`CourseUpdate`, optional fields `course_code`, `name`, `department`, extra dropped/forbidden).
+Duplicate `course_code` → `409`. **Response `200 OK`** — `CourseResponse`.
+
+#### `GET /api/v1/courses/{course_id}/instructors` — course instructor or enrolled student
+
+**Response `200 OK`** — `{ "items": InstructorResponse[] }` where `InstructorResponse`
+is `{ "course_id", "instructor_user_id", "created_at" }`.
+
+#### `POST /api/v1/courses/{course_id}/instructors` — course instructor
+
+Body: `{ "instructor_user_id": "<uuid>" }`. Target must be an active user with the
+`instructor` role (`400` otherwise); already assigned → `409`.
+**Response `201 Created`** — `InstructorResponse`.
+
+#### `DELETE /api/v1/courses/{course_id}/instructors/{instructor_user_id}` — course instructor
+
+**Response `204 No Content`**. Removing the last remaining instructor is rejected with
+`409` (`"Course must retain at least one instructor"`); missing assignment → `404`.
+
+#### `POST /api/v1/courses/{course_id}/enrollments` — course instructor
+
+Body: `{ "student_user_id": "<uuid>" }`. Target must be an active user with the
+`student` role and an existing `students` profile (`400` otherwise); duplicate → `409`.
+**Response `201 Created`** — `CourseEnrollmentResponse` (`course_id`, `student_user_id`,
+`created_at`).
+
+#### `DELETE /api/v1/courses/{course_id}/enrollments/{student_user_id}` — course instructor
+
+**Response `204 No Content`**; missing enrollment → `404`. Does not cascade into
+exam enrollment snapshots.
+
+#### `GET /api/v1/courses/{course_id}/students` — course instructor
+
+**Response `200 OK`** — `RosterList`:
+
+```json
+{
+  "items": [
+    {
+      "student_user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+      "student_code": "20210123",
+      "full_name": "Ahmed Ali",
+      "email": "ahmed.ali@example.edu",
+      "faculty": "Computers and Data Science",
+      "academic_year": 4,
+      "enrolled_at": "2026-12-30T10:00:00Z"
+    }
+  ]
+}
+```
+
+---
+
+### Exams
+
+#### `POST /api/v1/courses/{course_id}/exams` — course instructor
+
+Body (`ExamCreate`, extra fields forbidden):
+
+```json
+{
+  "exam_code": "CS401-MID",
+  "title": "CS401 Midterm",
+  "scheduled_start_at": "2027-01-10T09:00:00Z",
+  "scheduled_end_at": "2027-01-10T11:00:00Z"
+}
+```
+
+Datetimes must include a timezone; `scheduled_end_at` must be after `scheduled_start_at`
+(`422` otherwise). `exam_code` is globally unique for now (Q15) — duplicate → `409`.
+Created with `status: "draft"`, `published_at: null`, `created_by` = caller.
+**Response `201 Created`** — `ExamResponse`:
+
+```json
+{
+  "id": "9b2d0c4e-2f6a-4e8b-8d1c-7a3b5c6d7e8f",
+  "course_id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+  "exam_code": "CS401-MID",
+  "title": "CS401 Midterm",
+  "status": "draft",
+  "scheduled_start_at": "2027-01-10T09:00:00Z",
+  "scheduled_end_at": "2027-01-10T11:00:00Z",
+  "created_by": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+  "published_at": null,
+  "created_at": "2026-12-30T08:00:00Z",
+  "updated_at": "2026-12-30T08:00:00Z"
+}
+```
+
+#### `GET /api/v1/courses/{course_id}/exams` — course instructor or enrolled student
+
+Instructors of the course see all exams; enrolled students see only `published` exams.
+Not enrolled/instructing → `403`. **Response `200 OK`** — `{ "items": ExamResponse[] }`.
+
+#### `GET /api/v1/exams/{exam_id}` — course instructor, assigned proctor, or enrolled student (published only)
+
+**Response `200 OK`** — `ExamResponse`; `403` outside scope, `404` unknown exam.
+
+#### `PATCH /api/v1/exams/{exam_id}` — course instructor, draft only
+
+Body (`ExamUpdate`): optional `exam_code`, `title`, `scheduled_start_at`,
+`scheduled_end_at`. Non-draft → `409`; resulting end ≤ start → `422`; duplicate
+code → `409`. **Response `200 OK`** — `ExamResponse`.
+
+#### `POST /api/v1/exams/{exam_id}/publish` — course instructor
+
+Publishing atomically locks the exam row, sets `status: "published"` and `published_at`,
+and copies the current `course_enrollments` for the course into `exam_enrollments`
+(`ON CONFLICT DO NOTHING`). Re-publishing a published exam is idempotent and does **not**
+add students enrolled in the course after the first publish. Cancelled exams cannot be
+published (`409`).
+
+**Response `200 OK` — `ExamPublishResponse`**
+
+```json
+{ "exam": { "...": "ExamResponse" }, "enrolled_count": 2 }
+```
+
+#### `POST /api/v1/exams/{exam_id}/cancel` — course instructor
+
+Sets `status: "cancelled"`. Idempotent? No — cancelling an already-cancelled exam
+returns `409`. Cancelled exams cannot be edited or published (`409`) and are hidden
+from students. **Response `200 OK`** — `ExamResponse`.
+
+#### Proctor assignments
+
+- `GET /api/v1/exams/{exam_id}/proctors` — course instructor or assigned proctor.
+  **Response `200 OK`** — `{ "items": ProctorAssignmentResponse[] }` where
+  `ProctorAssignmentResponse` is `{ exam_id, proctor_user_id, assigned_by, created_at }`.
+- `POST /api/v1/exams/{exam_id}/proctors` — course instructor.
+  Body: `{ "proctor_user_id": "<uuid>" }`. Target must be active with role `proctor`
+  (`400` otherwise); duplicate → `409`; `assigned_by` = caller.
+  **Response `201 Created`** — `ProctorAssignmentResponse`.
+- `DELETE /api/v1/exams/{exam_id}/proctors/{proctor_user_id}` — course instructor.
+  **Response `204 No Content`**; missing assignment → `404`.
+
+#### Exam enrollments (snapshot edits before exam start)
+
+- `POST /api/v1/exams/{exam_id}/enrollments` — course instructor.
+  Body: `{ "student_user_id": "<uuid>" }`. Exam must be `published` (`409` otherwise);
+  changes are rejected once `now >= scheduled_start_at` (BR-5, `409`); target must have
+  active `student` role + profile and be enrolled in the exam's course (`400` otherwise);
+  duplicate → `409`. **Response `201 Created`** — `ExamEnrollmentResponse`
+  (`exam_id`, `student_user_id`, `created_at`).
+- `DELETE /api/v1/exams/{exam_id}/enrollments/{student_user_id}` — course instructor.
+  BR-5 window applies (`409` after start); missing → `404`; **Response `204 No Content`**.
+
+#### `GET /api/v1/exams/{exam_id}/students` — course instructor or assigned proctor
+
+**Response `200 OK`** — `RosterList` (same shape as course roster; `enrolled_at` is the
+exam-enrollment snapshot timestamp).
+
+---
+
+### Face enrollment
+
+#### `POST /api/v1/enrollment/face-reference` — role `student`
+
+`multipart/form-data` with a single `file` part (JPEG, PNG, or WEBP; max
+`FACE_MAX_UPLOAD_BYTES`, default 5 MB). Student must have a `students` profile
+(`404` otherwise).
+
+Pipeline:
+
+1. Validate content type (`415`), size (`413`), and decodable image bytes (`400`).
+2. Extract exactly one face embedding via the configured embedder. Production uses
+   InsightFace `buffalo_l` (`model_version: "insightface-buffalo_l-v1"`) via lazy optional
+   imports; local UI/tests may set `FACE_EMBEDDER=stub` (`"stub-deterministic-v1"`,
+   **does not** detect faces and must not be used in production).
+3. Encrypt the embedding at rest with Fernet using `FACE_EMBEDDING_KEY` and store it in
+   `face_references` (`embedding_encrypted`, `model_version`, `is_active=true`).
+   Raw images and live embeddings are never stored or logged. Any previous active
+   reference for the student is deactivated (BR-14 partial unique active index).
+4. Insert an `identity_verifications` row with `verification_type: "enrollment"`:
+   - First enrollment: `status: "passed"`, `confidence_score: null`.
+   - Subsequent enrollments: cosine similarity between the new and previous active
+     embedding; clipped to `[0, 1]` and rounded to 4 decimals:
+     `>= 0.60` → `passed`, `>= 0.45` → `needs_review`, `< 0.45` → `failed`.
+     Unreadable/incomparable prior references also produce `needs_review` with null confidence.
+
+**Response `201 Created` — `FaceReferenceResponse`**
+
+```json
+{
+  "id": "c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f607",
+  "student_user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+  "model_version": "insightface-buffalo_l-v1",
+  "is_active": true,
+  "created_at": "2026-12-30T09:00:00Z",
+  "verification": {
+    "id": "d1e2f3a4-b5c6-4d7e-8f90-1a2b3c4d5e6f",
+    "student_user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+    "face_reference_id": "c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f607",
+    "exam_session_id": null,
+    "verification_type": "enrollment",
+    "status": "passed",
+    "confidence_score": null,
+    "model_version": "insightface-buffalo_l-v1",
+    "verified_at": "2026-12-30T09:00:00Z",
+    "reviewed_by": null,
+    "reviewed_at": null,
+    "created_at": "2026-12-30T09:00:00Z"
+  }
+}
+```
+
+Errors: `401` unauthenticated; `403` non-student or `must_change_password=true`;
+`404` missing student profile; `400` unreadable/unsupported image; `413` oversized;
+`415` wrong content type; `422` no face or multiple faces detected; `503` embedder
+dependencies unavailable; `500` embedder returned an invalid vector (details not echoed).
+
+---
+
+## 3. Not yet implemented (M2+)
+
+M2 and later add liveness detection, exam sessions/connections, recordings, AI event
+ingestion, violations/flags/review, notifications, reports/analytics, etc. Proctoring
+and violation-review routes are **not** part of v0.3.0. Any new endpoint must:
+
+1. be implemented under `services/api/routers/` with Pydantic schemas in `services/api/schemas/`;
+2. be added to this document and `packages/shared/` in the same PR;
+3. be JWT/RBAC-protected unless explicitly listed in the public allowlist above.
+
+---
+
+## 4. Canonical enums (schema v0.1)
+
+Values mirror `services/api/models/enums.py` and `packages/shared/violation.py`
+(parity checked by `packages/shared/check_enums.py`).
 
 | Enum | Values |
 |---|---|
@@ -82,40 +554,69 @@ Values mirror `services/api/models/enums.py` and `packages/shared/violation.py`.
 | `ViolationStatus` | `suspected`, `confirmed`, `dismissed` |
 | `NotificationType` | `exam_upcoming`, `violation_detected`, `exam_published`, `general` |
 | `RiskBand` | `normal`, `review`, `high` |
+| `VerificationType` | `enrollment`, `exam_entry` |
+| `VerificationStatus` | `passed`, `failed`, `needs_review` |
 
 ---
 
-## 4. Canonical domain types (schema v0.1)
+## 5. Canonical domain types (schema v0.1)
 
-These mirror the SQLAlchemy models and `packages/shared/types/*.ts`. They are
-the JSON shapes the API returns for each row; endpoints may wrap lists as
-`{ "items": [...] }` when added.
+These mirror the SQLAlchemy models and `packages/shared/types/*.ts`. They are the
+JSON shapes the API returns; list endpoints wrap items as `{ "items": [...] }`.
 
-### `User` / `StudentProfile`
+### Auth types
+
+- `LoginRequest`: `{ identifier: string; password: string }`
+- `AuthTokens`: `{ access_token: string; refresh_token: string; token_type: "bearer"; expires_in: number }`
+- `UserResponse` / `User` (with roles): `User` fields above plus `roles: UserRole[]`
+- `LoginResponse` / `RefreshResponse`: `AuthTokens & { must_change_password: boolean; user: UserResponse }`
+- `ChangePasswordRequest`: `{ current_password: string; new_password: string }`
+- `ChangePasswordResponse`: `{ message: string; must_change_password: boolean }`
+- `MessageResponse`: `{ message: string }`
+
+### Student / enrollment types
+
+- `StudentProfileResponse`: `{ user_id, student_code, faculty, academic_year, full_name, email }`
+- `StudentProfileUpdate`: `{ faculty?: string | null; academic_year?: number | null }`
+- `StudentExamItem` / `StudentExamList`: fields in §2 (student exams)
+- `RosterStudent` / `RosterList`: fields in §2 (course/exam roster)
+- `IdentityVerification`:
 
 ```json
 {
-  "id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
-  "full_name": "Ahmed Ali",
-  "email": "ahmed.ali@example.edu",
-  "is_active": true,
-  "must_change_password": false,
-  "last_login_at": null,
-  "created_at": "2026-12-30T08:00:00Z",
-  "updated_at": "2026-12-30T08:00:00Z"
+  "id": "d1e2f3a4-b5c6-4d7e-8f90-1a2b3c4d5e6f",
+  "student_user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+  "face_reference_id": "c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f607",
+  "exam_session_id": null,
+  "verification_type": "enrollment",
+  "status": "passed",
+  "confidence_score": null,
+  "model_version": "insightface-buffalo_l-v1",
+  "verified_at": "2026-12-30T09:00:00Z",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "created_at": "2026-12-30T09:00:00Z"
 }
 ```
 
-```json
-{
-  "user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
-  "student_code": "20210123",
-  "faculty": "Computers and Data Science",
-  "academic_year": 4
-}
-```
+- `FaceReferenceResponse`: `{ id, student_user_id, model_version, is_active, created_at, verification: IdentityVerification }`
+  (the encrypted embedding is never returned).
 
-### `ExamSession` (`exam_sessions`)
+### Course / exam types
+
+- `Course`: `{ id, course_code, name, department, created_at, updated_at }`
+- `CourseCreate`: `{ course_code, name, department }`; `CourseUpdate`: optional subset
+- `InstructorResponse`: `{ course_id, instructor_user_id, created_at }`
+- `CourseEnrollmentResponse`: `{ course_id, student_user_id, created_at }`
+- `Exam`: `{ id, course_id, exam_code, title, status, scheduled_start_at, scheduled_end_at, created_by, published_at, created_at, updated_at }`
+- `ExamCreate`: `{ exam_code, title, scheduled_start_at, scheduled_end_at }`; `ExamUpdate`: optional subset
+- `ExamPublishResponse`: `{ exam: Exam, enrolled_count: number }`
+- `ExamEnrollmentResponse`: `{ exam_id, student_user_id, created_at }`
+- `ProctorAssignmentResponse`: `{ exam_id, proctor_user_id, assigned_by, created_at }`
+
+### Legacy (M0-frozen, unchanged) types
+
+#### `ExamSession` (`exam_sessions`)
 
 ```json
 {
@@ -130,7 +631,7 @@ the JSON shapes the API returns for each row; endpoints may wrap lists as
 }
 ```
 
-### `AiEvent` (`ai_events`)
+#### `AiEvent` (`ai_events`)
 
 ```json
 {
@@ -146,7 +647,7 @@ the JSON shapes the API returns for each row; endpoints may wrap lists as
 }
 ```
 
-### `Violation` (`violations`)
+#### `Violation` (`violations`)
 
 ```json
 {
@@ -158,42 +659,44 @@ the JSON shapes the API returns for each row; endpoints may wrap lists as
   "flagged_at": null,
   "reviewed_by": null,
   "reviewed_at": null,
-  "created_at": "2026-12-30T09:15:35Z",
-  "updated_at": "2026-12-30T09:15:35Z"
+  "created_at": "2026-12-30T09:35:35Z",
+  "updated_at": "2026-12-30T09:35:35Z"
 }
 ```
 
 A violation links to the AI events that formed it through `violation_events`
-(`violation_id`, `ai_event_id`). Review/flag pairs are written together
-(BR-10/BR-11). `confidence_score` is `0..1` (BR-13).
+(`violation_id`, `ai_event_id`). Review/flag pairs are written together (BR-10/BR-11,
+enforced by DB CHECK constraints as of M1). `confidence_score` is `0..1` (BR-13).
 
-### Schema tables (22 migrated in M0)
+### Schema tables (24 migrated in M1)
+
+M0's 22 tables plus `face_references` and `identity_verifications` (migration
+`f3a1b2c4d5e6`, which also adds BR-10/BR-11 CHECK constraints and BR-15 append-only
+triggers/privilege revokes on `audit_logs`).
 
 `users`, `user_roles`, `refresh_tokens`, `students`, `courses`,
 `course_enrollments`, `course_instructors`, `exams`, `exam_enrollments`,
 `proctor_assignments`, `exam_sessions`, `connection_events`, `recordings`,
 `ai_events`, `violations`, `violation_events`, `violation_clips`,
 `risk_weights`, `risk_snapshots`, `incident_reports`, `notifications`,
-`audit_logs`.
-
-**Pending M1 migration:** `face_references` and `identity_verifications` are
-specified in `docs/database_design.md` §7.2 but are not yet in
-`services/api/models/`/Alembic — they are required before face-enrollment
-endpoints (M1).
+`audit_logs`, `face_references`, `identity_verifications`.
 
 ---
 
-## 5. OpenAPI snippet
+## 6. OpenAPI snippet
+
+The full generated schema is available via
+`services/api/.venv/bin/python packages/shared/export_openapi.py` (requires
+`DATABASE_URL`, `JWT_SECRET`, and `FACE_EMBEDDING_KEY`). Required security scheme:
 
 ```yaml
 openapi: 3.1.0
 info:
   title: Exam Integrity System API
-  version: 0.2.0
+  version: 0.3.0
 paths:
   /api/v1/health:
     get:
-      operationId: healthCheck
       summary: Health check (public)
       security: []
       responses:
@@ -205,13 +708,16 @@ paths:
                 $ref: "#/components/schemas/HealthResponse"
   /health:
     get:
-      operationId: healthRedirect
       summary: Redirect to /api/v1/health
       security: []
       responses:
         "307":
           description: Temporary redirect to /api/v1/health
 components:
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      scheme: bearer
   schemas:
     HealthResponse:
       type: object
@@ -222,46 +728,19 @@ components:
           enum: [ok, degraded]
         database:
           type: string
-    ExamSession:
-      type: object
-      required:
-        [id, exam_id, student_user_id, status, started_at, ended_at, created_at, updated_at]
-      properties:
-        id: { type: string, format: uuid }
-        exam_id: { type: string, format: uuid }
-        student_user_id: { type: string, format: uuid }
-        status:
-          type: string
-          enum: [waiting, in_progress, submitted, terminated]
-        started_at: { type: string, format: date-time, nullable: true }
-        ended_at: { type: string, format: date-time, nullable: true }
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
-    Violation:
-      type: object
-      required:
-        [id, exam_session_id, status, is_flagged, flagged_by, flagged_at,
-         reviewed_by, reviewed_at, created_at, updated_at]
-      properties:
-        id: { type: string, format: uuid }
-        exam_session_id: { type: string, format: uuid }
-        status:
-          type: string
-          enum: [suspected, confirmed, dismissed]
-        is_flagged: { type: boolean }
-        flagged_by: { type: string, format: uuid, nullable: true }
-        flagged_at: { type: string, format: date-time, nullable: true }
-        reviewed_by: { type: string, format: uuid, nullable: true }
-        reviewed_at: { type: string, format: date-time, nullable: true }
-        created_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time }
 ```
+
+Every other `/api/v1/*` operation in the generated OpenAPI document declares
+`security: [{ HTTPBearer: [] }]`. Automated contract tests assert:
+version `0.3.0`, unchanged health shape, bearer security on every non-allowlisted
+route, and `401` for unauthenticated requests to every protected route.
 
 ---
 
-## 6. Version history
+## 7. Version history
 
 | Version | Date | Change |
 |---|---|---|
 | v0.1.0 | 2026-09 | Initial M0 freeze — legacy `students`/`sessions`/`violations` schema (later replaced) |
 | v0.2.0 | 2026-12-30 | Re-frozen at M0 close against `docs/database_design.md` v0.1 and the 22 migrated tables; health endpoint documented with `database` field; withdrawn unimplemented legacy session/violation endpoints |
+| v0.3.0 | 2026-12-30 | M1: auth (login/refresh/logout/me/change-password, JWT + rotating refresh tokens, forced password change), RBAC matrix, students, courses, exams/proctors/publish snapshot, face enrollment endpoint, `VerificationType`/`VerificationStatus` enums, 24 tables/migration `f3a1b2c4d5e6`; health contract unchanged |
