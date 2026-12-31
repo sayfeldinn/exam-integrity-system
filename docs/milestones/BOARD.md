@@ -1,7 +1,7 @@
-# Board — exam-integrity-system (M0 closed, M1 ready)
+# Board — exam-integrity-system (M1 closed, M2 ready)
 
-> Static snapshot of the GitHub Projects V2 board created via API at M0 close
-> (2026-12-30). Live board: https://github.com/users/sayfeldinn/projects/4
+> Static snapshot of the GitHub Projects V2 board (updated at M1 close,
+> 2026-12-31). Live board: https://github.com/users/sayfeldinn/projects/4
 > (linked to `sayfeldinn/exam-integrity-system`). GitHub Milestones + Issues are the
 > source of truth; this file mirrors the state for offline review.
 
@@ -12,19 +12,20 @@
 | Milestone | State | Issues |
 |---|---|---|
 | `M0 - Repo and Scaffolding` | **Closed** (2026-12-30, release `v0.1.0`) | `#1`–`#21` all closed (21/21) |
-| `M1 - Enrollment` | **Open** — ready to start | `#69`–`#80` (12 issues, Backlog) |
-| M2–M6 | Open, empty | Drafted at each milestone close |
+| `M1 - Enrollment` | **Closed** (2026-12-31, release `v0.2.0`) | `#69`–`#80` all closed (12/12) |
+| `M2 - Liveness Detection` | **Open** — ready to start | `#85`–`#96` (12 issues, Backlog) |
+| M3–M6 | Open, empty | Drafted at each milestone close |
 
-### M0 evidence summary
+### M1 evidence summary
 
-- Schema: 22 models / 11 migrations, head `e8b3f0c7a164`; 22 domain tables + `alembic_version`.
-- Infra PR `#55` merged to `develop` (`f1f72ee`); CI run `52799080792` 3/3 jobs green; cold compose verified on Linux (`api /api/v1/health` → `{"status":"ok","database":"healthy"}`, web `/health` 200).
-- Web: React 18 + Vite 6 client (`#53`, `#54`), port 5173.
-- CI: `.github/workflows/ci.yml` — `api (ruff · black · compile · alembic)`, `compose config validates`, `web (lint · build)`; all required in `Protect main` ruleset.
-- Docs/contract: `docs/API_CONTRACT.md` v0.2.0; `packages/shared` schema v0.1 types; `PROGRESS_LOG.md` / `supervisor-log.md` M0 entries.
-- Carried to M1: Windows/macOS teammate confirmation of cold compose + 8-member clone round (scripts `verify-setup.sh/.ps1` and ONBOARDING runbook are in place).
+- Schema: 24 models / 12 migrations, head `f3a1b2c4d5e6`; 24 domain tables + `alembic_version` (25).
+- Feature PR `#84` merged to `develop` (`5332226`), CI run `52968759474` 4/4 green (`api`, `api-tests (pytest)`, `compose config validates`, `web`); `develop` push run `52968940167` green.
+- Local Linux verification: cold compose, health/redirect, seed demo accounts, auth/refresh rotation/logout/RBAC negatives, course→exam→publish→proctor→roster API flow, encrypted face enrollment with stub, headless Chromium face-capture UI; backend 35 pytest passing, frontend lint/prettier/build.
+- Contract/docs: `docs/API_CONTRACT.md` v0.3.0; `packages/shared` types + enum parity (12 enums) + OpenAPI export valid; `PROGRESS_LOG.md` / `supervisor-log.md` M1 entries.
+- Release: PR `develop → main` squash-merged and annotated tag `v0.2.0` created; M1 milestone closed; M2 plan and issues created.
+- Carried to M2: Windows/macOS cold compose + 8-member clone round + non-admin ruleset test (teammate-dependent); real InsightFace embedding path (local/CI used deterministic stub).
 
-## M1 — Enrollment issues (`#69`–`#80`)
+## M1 — Enrollment issues (`#69`–`#80`) — all Done/closed
 
 | # | ID | Issue | Area | Owner (suggested) | Depends |
 |---|---|---|---|---|---|
@@ -43,9 +44,28 @@
 
 Full plan: [`M1_IMPLEMENTATION_PLAN.md`](./M1_IMPLEMENTATION_PLAN.md).
 
+## M2 — Liveness Detection issues (`#85`–`#96`) — Backlog
+
+| # | ID | Issue | Area | Owner (suggested) | Depends |
+|---|---|---|---|---|---|
+| 85 | M2-01 | Liveness research spike — MediaPipe blink + head-turn challenge | `area:cv-identity` | Jana + Seif | — |
+| 86 | M2-02 | Schema + contract v0.4.0 for liveness challenges and exam-entry verification | `area:api` | Hana + Rodaina + sayfeldinn | M2-01 |
+| 87 | M2-03 | Scaffold decoupled `services/cv-identity` FastAPI service + compose | `area:cv-identity` | Ahmed + Moatasem | M2-02 |
+| 88 | M2-04 | Graduate cv-identity engine — face embedding + liveness proof validation | `area:cv-identity` | Jana + Seif | M2-01, M2-03 |
+| 89 | M2-05 | API exam session bootstrap + one-time liveness challenge issuance | `area:api` | Hana + Rodaina | M2-02 |
+| 90 | M2-06 | API exam-entry identity verification orchestration | `area:api` | Moatasem + Refaat | M2-04, M2-05 |
+| 91 | M2-07 | API enrollment delegates embedding extraction to cv-identity | `area:api` | Hana + Rodaina | M2-04 |
+| 92 | M2-08 | Web liveness capture flow with MediaPipe Face Landmarker | `area:web` | Adel + Huda | M2-02, M2-06 |
+| 93 | M2-09 | Web exam-entry gate with verification state restore | `area:web` | Adel + Huda | M2-08 |
+| 94 | M2-10 | M2 tests + CI (cv-identity job, challenge/verification contract tests) | `area:infra` | Ahmed + Hana | M2-03..M2-09 |
+| 95 | M2-11 | M2 performance & security validation (NFR-1/NFR-2, replay negatives) | `area:api` | Seif + Jana + Ahmed | M2-06, M2-08, M2-09 |
+| 96 | M2-12 | M2 closeout — docs, contract v0.4.0 freeze, v0.3.0 release | `area:api` | sayfeldinn | M2-01..M2-11 |
+
+Full plan: [`M2_IMPLEMENTATION_PLAN.md`](./M2_IMPLEMENTATION_PLAN.md).
+
 ## How to use
 
-- **New joiner:** read `docs/ONBOARDING.md`, then pick an M1 issue from Backlog/This Sprint; ask sayfeldinn to move it to `In Progress`.
+- **New joiner:** read `docs/ONBOARDING.md`, then pick an M2 issue from Backlog/This Sprint; ask sayfeldinn to move it to `In Progress`.
 - **Daily:** async update (what moved / doing / blocked); Wednesday sync.
 - **PR:** branch `<type>/<member-name>/<desc>` from `develop` → PR to `develop` → CI green → resolve conversations → squash-merge (sayfeldinn). Releases: `develop → main` PR + tag.
 - **Done:** issue closes via `Closes #N` in the PR; update `docs/PROGRESS_LOG.md` at retro.

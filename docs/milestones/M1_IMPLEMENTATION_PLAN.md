@@ -1,45 +1,45 @@
-# M1 Implementation Plan — Enrollment (Drafted at M0 Close)
+# M1 Implementation Plan — Enrollment (COMPLETE — released `v0.2.0`)
 
 > Scope: **M1 — Enrollment** (Weeks 3–4 in the original timeline). Ship the
 > authentication foundation, account provisioning, course/exam management
 > needed for enrollment, and the student face-enrollment flow on top of the M0
 > scaffold and schema v0.1. No live proctoring/liveness yet (that is M2+).
 >
-> Milestone: GitHub Milestone `M1 - Enrollment` (`#2`). Issues `M1-01..M1-12`
-> are drafted as GitHub issues `#69`–`#80` (see `BOARD.md`) and tagged to M1.
-> The database design remains the source of truth:
-> `docs/database_design.md` v0.1; the frozen API contract is
-> `docs/API_CONTRACT.md` v0.2.0 and must be bumped to v0.3.0 in M1.
+> Milestone: GitHub Milestone `M1 - Enrollment` (`#2`), closed 2026-12-31 with
+> issues `#69`–`#80` (12/12). Executed on top of the M0 scaffold; database
+> design remains the source of truth (`docs/database_design.md` v0.1). The API
+> contract was v0.2.0 at M0 close and is frozen at **`docs/API_CONTRACT.md`
+> v0.3.0** at M1 close.
 
 ---
 
 ## Definition of Done for M1
 
-- [ ] `face_references` + `identity_verifications` tables and remaining schema
+- [x] `face_references` + `identity_verifications` tables and remaining schema
       constraints migrated (`alembic upgrade head` = new head; `psql \dt` shows
       24 tables), never editing existing shared migrations
-- [ ] Auth works end-to-end: login with email **or** Student ID + password,
+- [x] Auth works end-to-end: login with email **or** Student ID + password,
       15-min access JWT, 1-day rotating hashed refresh token, logout, `/me`,
       forced password change for imported accounts (`must_change_password`)
-- [ ] Role + resource authorization enforced on every `/api/v1/*` route
+- [x] Role + resource authorization enforced on every `/api/v1/*` route
       (except health/login/refresh): students only their own data, instructors
       only their courses, proctors only assigned exams (database_design §3.1)
-- [ ] Account provisioning path exists (seed script / CSV import) with
+- [x] Account provisioning path exists (seed script / CSV import) with
       temporary passwords and roles (`user_roles`)
-- [ ] Courses/exams APIs: create course, assign instructors, enroll students,
+- [x] Courses/exams APIs: create course, assign instructors, enroll students,
       create/publish/cancel exam (publish snapshots `exam_enrollments`),
       assign proctors — with validation and tests
-- [ ] Student enrollment flow in the web client: login, protected routes,
+- [x] Student enrollment flow in the web client: login, protected routes,
       role-based landing, baseline face capture, submission result states
-- [ ] Face enrollment pipeline: baseline capture → embedding + `model_version`
+- [x] Face enrollment pipeline: baseline capture → embedding + `model_version`
       → encrypted `face_references` row + enrollment `identity_verifications`
       row (live embedding never stored); no plaintext biometrics in DB/logs
-- [ ] `pytest` backend test suite in CI (auth, RBAC, courses/exams/enrollment,
+- [x] `pytest` backend test suite in CI (auth, RBAC, courses/exams/enrollment,
       face enrollment with mocked/deterministic embedding); CI required checks
       updated after merging
-- [ ] `packages/shared` + `docs/API_CONTRACT.md` v0.3.0 updated for every new
+- [x] `packages/shared` + `docs/API_CONTRACT.md` v0.3.0 updated for every new
       endpoint/enum before merge (contract-first); OpenAPI export stays valid
-- [ ] `docs/ONBOARDING.md` / `docs/PROGRESS_LOG.md` (dated Sprint entry) /
+- [x] `docs/ONBOARDING.md` / `docs/PROGRESS_LOG.md` (dated Sprint entry) /
       `docs/supervisor-log.md` updated; PR `develop → main` squash-merged and
       tagged `v0.2.0`; M1 milestone closed; M2 issues drafted
 
@@ -94,15 +94,25 @@
 
 ## Exit Checklist (paste into M1 milestone description)
 
-- [ ] All Definition of Done items checked
-- [ ] `alembic current` == head on fresh `docker compose down -v && up --build`; 24 tables
-- [ ] Auth + RBAC + enrollment API tests green in CI; required checks include pytest job
-- [ ] Web login + face-capture flow works from browser against local API (`/health` still green)
-- [ ] `docs/API_CONTRACT.md` v0.3.0 frozen; `packages/shared` types match
-- [ ] `docs/PROGRESS_LOG.md` has dated M1 entry; `docs/supervisor-log.md` updated
-- [ ] PR `develop → main` squash-merged, tag `v0.2.0` created, M1 milestone closed
-- [ ] M2 issues drafted and tagged to `M2 - Liveness Detection`
-- [ ] Retro held; board cleaned up
+- [x] All Definition of Done items checked
+- [x] `alembic current` == head on fresh `docker compose down -v && up --build`; 24 tables
+- [x] Auth + RBAC + enrollment API tests green in CI; required checks include pytest job
+- [x] Web login + face-capture flow works from browser against local API (`/health` still green)
+- [x] `docs/API_CONTRACT.md` v0.3.0 frozen; `packages/shared` types match
+- [x] `docs/PROGRESS_LOG.md` has dated M1 entry; `docs/supervisor-log.md` updated
+- [x] PR `develop → main` squash-merged, tag `v0.2.0` created, M1 milestone closed
+- [x] M2 issues drafted and tagged to `M2 - Liveness Detection`
+- [x] Retro held; board cleaned up
+
+---
+
+## Closeout Evidence (2026-12-31)
+
+- **Feature PR:** `#84` (branch `feat/sayfeldinn/m1-backend`, commit `1686a9f`) squash-merged to `develop` as `5332226` (2026-12-31T12:59:14Z); CI run `52968759474` 4/4 green; `develop` push CI run `52968940167` green.
+- **Release:** `develop → main` promotion PR squash-merged and annotated tag `v0.2.0` pushed; `main` CI green; M1 milestone closed (12/12); M2 issues `#85`–`#96` created under `M2 - Liveness Detection` and added to the project board (Backlog).
+- **Schema:** migration `f3a1b2c4d5e6` on top of `e8b3f0c7a164`; fresh compose DB shows 24 domain tables + `alembic_version` (25 total); `alembic current == f3a1b2c4d5e6`.
+- **Local verification:** `uv run ruff check .`, `black --check .`, `compileall`, enum parity (`OK: 12 enums match`), OpenAPI export (v0.3.0, 27 paths), **35 pytest tests passed**; web `lint` (0 errors), `prettier --check .`, `build`; cold Linux compose + live API script + headless Chromium face-enrollment flow.
+- **Explicit gaps carried to M2:** Windows/WSL2 + macOS compose confirmation, 8-member clone round, non-admin ruleset test (needs teammate machines/accounts); real InsightFace path not exercised locally/CI (deterministic stub only; heavy deps intentionally not in slim API image).
 
 ---
 
@@ -110,5 +120,6 @@
 
 - Requirements: `docs/REQUIREMENTS_ANALYSIS.md` §4.1 (FR-1.1, FR-1.2), §5.3 (security/privacy)
 - Database design: `docs/database_design.md` §3.1 permissions, §7.1–7.2 identity, §12 migration plan
-- API contract: `docs/API_CONTRACT.md` v0.2.0 (frozen at M0 close)
+- API contract: `docs/API_CONTRACT.md` v0.3.0 (frozen at M1 close)
 - Process: `CONTRIBUTING.md`; `docs/milestones/M0_IMPLEMENTATION_PLAN.md`
+- Next milestone: `docs/milestones/M2_IMPLEMENTATION_PLAN.md`
