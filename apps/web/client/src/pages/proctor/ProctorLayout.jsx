@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
   Monitor,
@@ -13,9 +13,11 @@ import {
   Bell,
   Menu,
   Shield,
+  LogOut,
 } from 'lucide-react';
 import InterfaceSelector from '../../components/InterfaceSelector.jsx';
 import Avatar from '../../components/Avatar.jsx';
+import { useAuth } from '../../auth/context.js';
 
 const navItems = [
   { to: 'dashboard', label: 'Dashboard', icon: Home },
@@ -46,6 +48,15 @@ export default function ProctorLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const section = useLocation().pathname.split('/')[2] || 'dashboard';
   const [title, subtitle] = headings[section] || headings.dashboard;
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const displayName = user?.full_name || 'Proctor';
+  const roleLabel = user?.roles?.length ? user.roles.join(', ') : 'proctor';
+
+  async function handleLogout() {
+    await logout();
+    navigate('/student/login', { replace: true });
+  }
 
   return (
     <div className="proctor">
@@ -79,11 +90,20 @@ export default function ProctorLayout() {
         </nav>
 
         <div className="side-user">
-          <Avatar name="Dr Mona" color="#f39906" size={36} />
-          <div>
-            <strong>Dr. Mona Al-Said</strong>
-            <small>Senior Proctor</small>
+          <Avatar name={displayName} color="#1a56f0" size={36} />
+          <div style={{ minWidth: 0 }}>
+            <strong>{displayName}</strong>
+            <small>{roleLabel}</small>
           </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            onClick={handleLogout}
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut size={15} aria-hidden="true" />
+          </button>
         </div>
       </aside>
 
@@ -106,7 +126,7 @@ export default function ProctorLayout() {
             <span className="bell">
               <Bell size={19} />
             </span>
-            <Avatar name="Dr Mona" color="#f39906" size={36} />
+            <Avatar name={displayName} color="#1a56f0" size={36} />
           </div>
         </header>
 

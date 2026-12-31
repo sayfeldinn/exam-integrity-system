@@ -3,7 +3,15 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Uuid, false, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Uuid,
+    false,
+    func,
+)
 from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +21,20 @@ from models.enums import ViolationStatus
 
 class Violation(Base):
     __tablename__ = "violations"
+
+    __table_args__ = (
+        # BR-10: reviewed_by and reviewed_at are set together (or both null).
+        CheckConstraint(
+            "(reviewed_by IS NULL) = (reviewed_at IS NULL)",
+            name="ck_violations_review_pair",
+        ),
+        # BR-11: flagged_by and flagged_at are set together with is_flagged=true.
+        CheckConstraint(
+            "(is_flagged = false AND flagged_by IS NULL AND flagged_at IS NULL) OR "
+            "(is_flagged = true AND flagged_by IS NOT NULL AND flagged_at IS NOT NULL)",
+            name="ck_violations_flag_pair",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     # Duplicated from ai_events on purpose: makes "violations in this session" fast.

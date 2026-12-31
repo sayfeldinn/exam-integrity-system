@@ -1,5 +1,6 @@
-# M0-29: CI gate — api checks (ruff/black/compile) + web lint/build.
-# Branch-protection ruleset makes these required (validated by M0-32/#19).
+# M0-29 + M1-11: CI gate — api checks (ruff/black/compile + contract checks) +
+# pytest against Postgres + web lint/build. Branch-protection ruleset requires
+# these checks (validated by M0-32/#19 and updated in M1-11/M1-12).
 name: CI
 
 on:
@@ -14,6 +15,11 @@ jobs:
     defaults:
       run:
         working-directory: services/api
+    env:
+      DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/ci
+      JWT_SECRET: ci-only-not-a-real-secret
+      FACE_EMBEDDING_KEY: wPIzS6Ob5oZE76XEqxTwHc_vCcIPH3mKsqflXJU-8Sw=
+      FACE_EMBEDDER: stub
     steps:
       - uses: actions/checkout@v4
 
@@ -35,11 +41,53 @@ jobs:
         run: uv run python -m compileall -q .
 
       - name: Alembic history resolves
-        # Needs settings (DATABASE_URL/JWT_SECRET are required fields) but no DB.
-        env:
-          DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/ci
-          JWT_SECRET: ci-only-not-a-real-secret
+        # Needs settings (DATABASE_URL/JWT_SECRET/FACE_EMBEDDING_KEY) but no DB.
         run: uv run alembic history | head -5
+
+      - name: Shared enum parity
+        run: uv run python ../../packages/shared/check_enums.py
+
+      - name: OpenAPI export is valid
+        run: uv run python ../../packages/shared/export_openapi.py | python -m json.tool > /dev/null
+
+  api-tests:
+    name: api-tests (pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: exam_user
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: exam_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U exam_user -d exam_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://exam_user:test-password@localhost:5432/exam_test
+      JWT_SECRET: ci-only-not-a-real-secret
+      FACE_EMBEDDING_KEY: wPIzS6Ob5oZE76XEqxTwHc_vCcIPH3mKsqflXJU-8Sw=
+      FACE_EMBEDDER: stub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11.8"
+          enable-cache: true
+
+      - name: Install deps (frozen lockfile)
+        run: uv sync --frozen
+
+      - name: Run pytest (ephemeral test DB + alembic migrations)
+        run: uv run pytest -q
 
   compose:
     name: compose config validates

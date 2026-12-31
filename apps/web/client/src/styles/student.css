@@ -15,6 +15,75 @@
   max-width: 470px;
 }
 
+.account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  box-shadow: var(--shadow-card);
+}
+.account-bar strong {
+  display: block;
+  font-size: 13px;
+  color: var(--ink);
+}
+.account-bar small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.login-help {
+  margin: 0 0 18px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.logout-link {
+  margin-top: 18px;
+}
+.inline-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.course-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.course-list li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f7f8fb;
+}
+.course-list strong {
+  font-size: 13px;
+  color: var(--blue);
+}
+.course-list span {
+  font-size: 14px;
+  font-weight: 500;
+}
+.course-list small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .logo-tile {
   width: 56px;
   height: 56px;
@@ -186,16 +255,59 @@
 .camera-inner {
   text-align: center;
 }
+.camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+}
+video.camera-video {
+  transform: scaleX(-1);
+  background: #0b1020;
+}
 .camera.scanning::before,
-.camera.verified::before {
+.camera.verified::before,
+.camera.live::before,
+.camera.failed::before {
   content: '';
   position: absolute;
   inset: 14px 24px;
   border: 1.5px dashed #3b6cf0;
   border-radius: 6px;
+  pointer-events: none;
+  z-index: 1;
+}
+.camera.live::before {
+  border-color: rgba(255, 255, 255, 0.75);
 }
 .camera.verified::before {
   border: 1.5px solid #22c55e;
+}
+.camera.failed::before {
+  border: 1.5px solid #ef4444;
+}
+.camera-error {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  color: #fca5a5;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.camera-error p {
+  margin: 0;
+}
+.capture-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.capture-actions .big-btn {
+  min-height: 48px;
+  height: auto;
+  padding: 8px 12px;
 }
 .camera-badge {
   position: absolute;

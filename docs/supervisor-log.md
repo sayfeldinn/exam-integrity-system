@@ -5,6 +5,29 @@
 
 ---
 
+## M1 — Enrollment — COMPLETE (2026-12-31, released `v0.2.0`)
+
+**Status:** M1 is **complete**. All 12 M1 tasks (`#69`–`#80`) are implemented, verified, and closed; M1 milestone closed. M2 — Liveness Detection is planned in `docs/milestones/M2_IMPLEMENTATION_PLAN.md` with issues `#85`–`#96` tagged to the M2 milestone.
+
+**Delivered:**
+- **Schema:** migration `f3a1b2c4d5e6` adds `face_references` + `identity_verifications` and remaining integrity constraints (BR-10/BR-11/BR-14 partial unique active reference, BR-15 append-only `audit_logs` via revokes + triggers); 24 domain tables + `alembic_version` (25 total), head `f3a1b2c4d5e6`.
+- **Auth & RBAC:** bcrypt password hashing; 15-min HS256 access JWT; 1-day rotating opaque refresh token stored as SHA-256 hash with row-lock rotation/reuse rejection; login by email or Student ID; logout/me/change-password; forced password change blocks app routes (403) until changed; role + resource scoping enforced on all `/api/v1/*` routes except health/login/refresh.
+- **Provisioning:** `services/api/scripts/seed_accounts.py` supports CSV import and built-in demo accounts, idempotent/additive, temporary passwords (`must_change_password`), optional `chmod 600` credentials export.
+- **Courses/exams/enrollment APIs:** course CRUD + instructors + enrollments; exam create/update/publish/cancel with atomic `exam_enrollments` snapshot; proctor assignments; BR-5 no enrollment after start; `/students/me`, `/students/me/exams`, course/exam rosters.
+- **Face enrollment:** `POST /api/v1/enrollment/face-reference` validates image, extracts versioned embedding (lazy InsightFace `buffalo_l` or deterministic local/CI stub), Fernet-encrypts at rest (`FACE_EMBEDDING_KEY`), deactivates prior active reference, records enrollment `identity_verifications` (first pass confidence null; later cosine 0.60 pass / 0.45 review); no raw images or embeddings stored/returned/logged.
+- **Web:** real login + token refresh/retry + logout, protected routes + role landing, forced change-password page, face capture UI (`getUserMedia` preview, capture/review/retake, submit + result states); verified end-to-end in headless Chromium with fake camera.
+- **Contract/shared/tests/CI:** `docs/API_CONTRACT.md` v0.3.0 (27 paths, OpenAPI export valid, health shape unchanged); `packages/shared` expanded with enum parity check (12 enums); pytest suite 35 passing on ephemeral Postgres + migrations; new CI job `api-tests (pytest)` plus enum/OpenAPI checks in `api` job; `Protect main` required checks updated to 4 contexts.
+- **Release/process:** PR `#84` merged to `develop` (`5332226`), CI run `52968759474` + develop push run `52968940167` green; cold compose verified on Linux; PR `develop → main` squash-merged and tagged `v0.2.0`; onboarding, progress log, plan, milestones index, board snapshot updated; M2 plan + issues `#85`–`#96` created.
+
+**Carried into M2 / explicit gaps:**
+- Windows/WSL2 and macOS cold compose confirmation, 8-member clone round, and non-admin ruleset enforcement test still require teammate machines/accounts; Linux verification only.
+- Real InsightFace embedding path not exercised locally/CI (stub used; heavy deps intentionally excluded from slim API image) — graduating a decoupled `services/cv-identity` with real model validation is M2 scope.
+- Open supervisor decisions in `docs/database_design.md` §11 (risk weights, band thresholds, recording scope, exam code scope) remain needed before M4 risk/recording work.
+
+**Next milestone (M2 — Liveness Detection, Weeks 5–6):** liveness research + thresholds, schema/contract v0.4.0, decoupled `services/cv-identity` (embedding + liveness proof validation), session bootstrap + one-time challenge + `exam_entry` verification APIs, enrollment delegation, web MediaPipe liveness flow + exam-entry gate, tests/CI, NFR-1/NFR-2 validation, release `v0.3.0`.
+
+---
+
 ## M0 — Repo & Scaffolding — COMPLETE (2026-12-30, released `v0.1.0`)
 
 **Status:** M0 is **complete**. All 21 M0 tasks are closed; M1 — Enrollment issues (`#69`–`#80`) are drafted, planned in `docs/milestones/M1_IMPLEMENTATION_PLAN.md`, and tagged to the M1 milestone.

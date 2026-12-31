@@ -8,6 +8,8 @@ from models.course_instructor import CourseInstructor
 from models.exam import Exam
 from models.exam_enrollment import ExamEnrollment
 from models.exam_session import ExamSession
+from models.face_reference import FaceReference
+from models.identity_verification import IdentityVerification
 from models.incident_report import IncidentReport
 from models.notification import Notification
 from models.proctor_assignment import ProctorAssignment
@@ -33,6 +35,8 @@ __all__ = [
     "Exam",
     "ExamEnrollment",
     "ExamSession",
+    "FaceReference",
+    "IdentityVerification",
     "IncidentReport",
     "Notification",
     "ProctorAssignment",

@@ -5,7 +5,7 @@
 **Type:** Graduation Project — Faculty of Computers and Data Science, Alexandria University (8 members)
 **Repo:** `https://github.com/sayfeldin/exam-integrity-system`
 **Stack:** React 18 + Vite 6 (web) · FastAPI + SQLAlchemy async · PostgreSQL 16 · Docker Compose · uv · Python 3.11.8 / Node 20 · CV/ML research in `research/`
-**Status:** **M0 — Repo & Scaffolding complete** (released `v0.1.0`, 2026-12-30) · **M1 — Enrollment in planning**
+**Status:** **M1 — Enrollment complete** (released `v0.2.0`, 2026-12-31) · **M2 — Liveness Detection next** (issues `#85`–`#96` drafted)
 
 ---
 
@@ -17,8 +17,8 @@
 |---|---|
 | `docs/PROJECT_CONTEXT.md` | Full project context — feature set, MVP scope, tech stack, team roles, repo structure, Scrumban process |
 | `docs/STARTING_PLAN.md` | **10-min orientation** — why and order for 8 people (thin pointer; if conflict, `M0` wins) |
-| `docs/ARCHITECTURE.md` | Service diagram, repo tree, DB schema v0.1, auth flow, compose topology |
-| `docs/API_CONTRACT.md` | Frozen API contract v0.2.0 — health endpoint + canonical schema v0.1 enums/types (`packages/shared/`) |
+| `docs/ARCHITECTURE.md` | Service diagram, repo tree, DB schema v0.2, auth/enrollment flow, compose topology |
+| `docs/API_CONTRACT.md` | Frozen API contract v0.3.0 — M1 auth/RBAC/courses/exams/enrollment endpoints + canonical types/enums (`packages/shared/`) |
 | `docs/database_design.md` | Database requirements & design v0.1 — 24-entity catalog, DDL rules, open decisions |
 | `docs/ONBOARDING.md` | OS matrix (Windows/WSL2, macOS, Linux), `scripts/verify-setup`, troubleshooting runbook |
 | `CONTRIBUTING.md` | Branch naming `<type>/<member-name>/<desc>`, workflow (`develop` → `main`), Rulesets, permissions |
@@ -28,7 +28,8 @@
 | Doc | Purpose |
 |---|---|
 | [`docs/milestones/M0_IMPLEMENTATION_PLAN.md`](docs/milestones/M0_IMPLEMENTATION_PLAN.md) | M0 execution spec — Definition of Done, phases, exit checklist (completed `v0.1.0`) |
-| [`docs/milestones/M1_IMPLEMENTATION_PLAN.md`](docs/milestones/M1_IMPLEMENTATION_PLAN.md) | M1 execution spec — Enrollment, auth, face references (drafted at M0 close) |
+| [`docs/milestones/M1_IMPLEMENTATION_PLAN.md`](docs/milestones/M1_IMPLEMENTATION_PLAN.md) | M1 execution spec — Enrollment, auth, courses/exams, face enrollment (completed `v0.2.0`) |
+| [`docs/milestones/M2_IMPLEMENTATION_PLAN.md`](docs/milestones/M2_IMPLEMENTATION_PLAN.md) | M2 execution spec — Liveness detection, cv-identity service, exam-entry verification (ready) |
 | [`docs/milestones/README.md`](docs/milestones/README.md) | Index of `M0–M6` plans, status, and conventions |
 | `docs/PROGRESS_LOG.md` | Sprint-by-sprint status (updated at each retro) |
 | `docs/supervisor-log.md` | Supervisor summary log (paste-ready per milestone) |
@@ -59,15 +60,20 @@ docker compose -f infra/docker-compose.yml up --build
 curl http://localhost:8000/api/v1/health   # → {"status":"ok","database":"healthy"}
 curl -i http://localhost:8000/health       # → 307 → /api/v1/health
 # open http://localhost:5173/health        # web renders live health result
+# open http://localhost:5173/student/login # M1 sign-in screen (seed accounts first)
 ```
 
 Database checks (in another terminal):
 
 ```bash
 docker compose -f infra/docker-compose.yml exec postgres \
-  psql -U exam_user -d exam_integrity -c "\dt"     # 22 tables + alembic_version
+  psql -U exam_user -d exam_integrity -c "\dt"     # 24 domain tables + alembic_version (25)
 docker compose -f infra/docker-compose.yml exec api \
-  uv run --no-sync alembic current                 # == head (e8b3f0c7a164)
+  uv run --no-sync alembic current                 # == head (f3a1b2c4d5e6)
+
+# Optional demo accounts (temporary passwords; forced password change on first login)
+docker compose -f infra/docker-compose.yml exec api \
+  uv run --no-sync python scripts/seed_accounts.py --demo
 ```
 
 Clean reset (reproduces from scratch): `docker compose -f infra/docker-compose.yml down -v && docker compose -f infra/docker-compose.yml up --build`
@@ -75,7 +81,8 @@ Clean reset (reproduces from scratch): `docker compose -f infra/docker-compose.y
 ### Standalone dev (without Docker)
 
 ```bash
-# api — terminal 1 (needs DATABASE_URL + JWT_SECRET; copy infra/.env.example → infra/.env first)
+# api — terminal 1 (needs DATABASE_URL + JWT_SECRET + FACE_EMBEDDING_KEY;
+# copy infra/.env.example → infra/.env first; local dev uses FACE_EMBEDDER=stub)
 cd services/api && uv sync && uv run uvicorn main:app --reload --port 8000
 
 # web — terminal 2
@@ -86,10 +93,10 @@ npm run dev                    # http://localhost:5173
 
 ```bash
 # web checks
-cd apps/web/client && npm run lint && npm run build
+cd apps/web/client && npm run lint && npx prettier --check . && npm run build
 
-# api checks
-cd services/api && uv run ruff check . && uv run black --check . && uv run python -m compileall -q .
+# api checks + tests (pytest creates an ephemeral Postgres DB + migrations)
+cd services/api && uv run ruff check . && uv run black --check . && uv run python -m compileall -q . && uv run pytest -q
 
 # pre-commit (optional local hooks; same checks as CI)
 pre-commit install && pre-commit run --all-files
@@ -112,7 +119,7 @@ docs/mohamed/enrollment-guide
 chore/ahmed/ci-pytest
 ```
 
-**Rulesets (active):** `Protect main` (PR required, 1 approval, stale approval dismissal, last-push approval, conversation resolution, required status checks `api (ruff · black · compile · alembic)`, `compose config validates`, `web (lint · build)`, branches must be up-to-date, deletions/force-push blocked, squash merges only; Admin bypass for PRs only) and `Protect release tags` (`refs/tags/v*`, Admin-only). Full details: `CONTRIBUTING.md`.
+**Rulesets (active):** `Protect main` (PR required, 1 approval, stale approval dismissal, last-push approval, conversation resolution, required status checks `api (ruff · black · compile · alembic)`, `api-tests (pytest)`, `compose config validates`, `web (lint · build)`, branches must be up-to-date, deletions/force-push blocked, squash merges only; Admin bypass for PRs only) and `Protect release tags` (`refs/tags/v*`, Admin-only). Full details: `CONTRIBUTING.md`.
 
 CI runs on every PR and on pushes to `develop`/`main`: `.github/workflows/ci.yml`.
 
@@ -128,7 +135,7 @@ exam-integrity-system/
 │   │   └── server/          # Legacy Express demo (optional, not used by Docker)
 │   └── mobile-proctor/      # Flutter proctor app (future — placeholder)
 ├── services/
-│   ├── api/                 # FastAPI + SQLAlchemy async + Alembic (22 models, 11 migrations)
+│   ├── api/                 # FastAPI + SQLAlchemy async + Alembic (24 models, 12 migrations)
 │   ├── cv-identity/         # Face detection/recognition, liveness (placeholder)
 │   ├── cv-objects/          # YOLO phone/person detection (placeholder)
 │   ├── audio/               # Voice/noise detection (placeholder)
@@ -146,9 +153,9 @@ exam-integrity-system/
 │   ├── PROJECT_CONTEXT.md / STARTING_PLAN.md / REQUIREMENTS_ANALYSIS.md
 │   ├── ARCHITECTURE.md / API_CONTRACT.md / database_design.md
 │   ├── ONBOARDING.md / PROGRESS_LOG.md / supervisor-log.md
-│   └── milestones/          # M0 / M1 plans + README index + BOARD snapshot
+│   └── milestones/          # M0–M2 plans + README index + BOARD snapshot
 ├── .github/
-│   ├── workflows/ci.yml     # api + compose + web checks
+│   ├── workflows/ci.yml     # api + api-tests (pytest) + compose + web checks
 │   └── ISSUE_TEMPLATE.md
 ├── .pre-commit-config.yaml
 ├── CONTRIBUTING.md / CODEOWNERS / LICENSE
@@ -179,14 +186,14 @@ sayfeldinn owns the `main` ruleset and the `services/api` contract. See `docs/PR
 | Milestone | Target | Scope | Status |
 |---|---|---|---|
 | M0 — Repo & Scaffolding | Week 1–2 | Skeleton, Dockerfiles + compose, CI + rulesets, 22-table schema, health contract | **Complete** (`v0.1.0`) |
-| M1 — Enrollment | Week 3–4 | Auth/JWT, roles, courses/exams, identity tables + face enrollment | **Next** (issues drafted) |
-| M2 — Liveness Detection | Week 5–6 | Live face verification end-to-end | Planned |
+| M1 — Enrollment | Week 3–4 | Auth/JWT, roles, courses/exams, identity tables + face enrollment | **Complete** (`v0.2.0`) |
+| M2 — Liveness Detection | Week 5–6 | Live face verification end-to-end | **Next** (issues `#85`–`#96` drafted) |
 | M3 — Continuous Re-verification | Week 7–8 | Periodic identity re-checks | Planned |
 | M4 — Suspicious Activity Detection | Week 9–10 | Risk fusion → risk score | Planned |
 | M5 — Instructor Dashboard | Week 11–12 | Live sessions, alerts, risk scores | Planned |
 | M6 — Integration & Defense Prep | Week 13+ | E2E testing, demo, slides | Planned |
 
-Progress and evidence: `docs/PROGRESS_LOG.md`, `docs/supervisor-log.md`, GitHub Milestones/Issues. M1 plan: `docs/milestones/M1_IMPLEMENTATION_PLAN.md`.
+Progress and evidence: `docs/PROGRESS_LOG.md`, `docs/supervisor-log.md`, GitHub Milestones/Issues. M2 plan: `docs/milestones/M2_IMPLEMENTATION_PLAN.md`.
 
 ---
 
