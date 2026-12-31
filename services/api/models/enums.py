@@ -67,3 +67,14 @@ class RiskBand(str, Enum):
     NORMAL = "normal"
     REVIEW = "review"
     HIGH = "high"
+
+
+class VerificationType(str, Enum):
+    ENROLLMENT = "enrollment"
+    EXAM_ENTRY = "exam_entry"
+
+
+class VerificationStatus(str, Enum):
+    PASSED = "passed"
+    FAILED = "failed"
+    NEEDS_REVIEW = "needs_review"

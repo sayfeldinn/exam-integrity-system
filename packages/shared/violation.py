@@ -77,6 +77,17 @@ class RiskBand(str, Enum):
     HIGH = "high"
 
 
+class VerificationType(str, Enum):
+    ENROLLMENT = "enrollment"
+    EXAM_ENTRY = "exam_entry"
+
+
+class VerificationStatus(str, Enum):
+    PASSED = "passed"
+    FAILED = "failed"
+    NEEDS_REVIEW = "needs_review"
+
+
 VIOLATION_TYPE_LABELS: dict[ViolationType, str] = {
     ViolationType.PHONE: "Phone detected",
     ViolationType.PERSON: "Unauthorized person",
