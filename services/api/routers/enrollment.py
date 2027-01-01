@@ -1,4 +1,4 @@
-"""Face enrollment endpoint (M1-10)."""
+"""Face enrollment endpoint (M1-10; embedding delegated to cv-identity in M2-07)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from core.access import not_found
 from core.config import settings
@@ -21,16 +20,14 @@ from models.face_reference import FaceReference
 from models.identity_verification import IdentityVerification
 from models.student import Student
 from schemas.identity import FaceReferenceResponse, IdentityVerificationResponse
+from services.cv_identity import CvIdentityClient, get_cv_identity_client
 from services.face_embedding import (
     EmbedderUnavailableError,
-    FaceEmbedder,
     FaceEmbeddingError,
     InvalidImageError,
     MultipleFacesDetectedError,
     NoFaceDetectedError,
     cosine_similarity,
-    get_face_embedder,
-    validate_embedding_vector,
     validate_image_bytes,
 )
 
@@ -52,7 +49,7 @@ async def enroll_face_reference(
         AuthenticatedUser, Depends(require_roles(UserRole.STUDENT))
     ],
     db: Annotated[AsyncSession, Depends(get_db)],
-    embedder: Annotated[FaceEmbedder, Depends(get_face_embedder)],
+    cv_client: Annotated[CvIdentityClient, Depends(get_cv_identity_client)],
 ):
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -80,8 +77,11 @@ async def enroll_face_reference(
         raise not_found("Student profile not found")
 
     try:
-        raw_embedding = await run_in_threadpool(embedder.extract_embedding, image_bytes)
-        embedding = validate_embedding_vector(raw_embedding)
+        result = await cv_client.extract_embedding(
+            image_bytes,
+            content_type=file.content_type or "image/jpeg",
+            filename=file.filename or "face.jpg",
+        )
     except (NoFaceDetectedError, MultipleFacesDetectedError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
@@ -105,7 +105,8 @@ async def enroll_face_reference(
             detail="Embedder returned an invalid embedding",
         ) from exc
 
-    model_version = str(embedder.model_version)
+    embedding = result.embedding
+    model_version = result.model_version
     if not model_version or len(model_version) > 50:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

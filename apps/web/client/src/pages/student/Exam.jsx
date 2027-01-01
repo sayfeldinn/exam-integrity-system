@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Check, Camera, Mic, Activity, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Activity,
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Mic,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react';
 import InterfaceSelector from '../../components/InterfaceSelector.jsx';
 import { questions } from '../../data.js';
+import { ApiError, ApiUnreachableError, getIdentityVerification } from '../../lib/api.js';
 
 const LETTERS = ['A', 'B', 'C', 'D'];
 const EXAM_SECONDS = 90 * 60;
@@ -14,7 +25,138 @@ function formatTime(total) {
   return [h, m, s].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
+// M2-09: server-authoritative entry gate. The exam UI only mounts after the
+// latest `exam_entry` identity verification for this session is `passed`.
+// On refresh/reload the gate re-fetches the latest verification state.
 export default function Exam() {
+  const [searchParams] = useSearchParams();
+  const sessionId = searchParams.get('sessionId');
+  const examId = searchParams.get('examId');
+  return <ExamGate key={sessionId ?? 'none'} sessionId={sessionId} examId={examId} />;
+}
+
+function ExamGate({ sessionId, examId }) {
+  const [gate, setGate] = useState(sessionId ? 'checking' : 'blocked');
+  const [gateMessage, setGateMessage] = useState(
+    sessionId
+      ? ''
+      : 'Start an exam session and complete the liveness check before entering the exam.',
+  );
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!sessionId) return undefined;
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const latest = await getIdentityVerification(sessionId, controller.signal);
+        if (controller.signal.aborted) return;
+        if (latest.status === 'passed') {
+          setGate('allowed');
+        } else {
+          setGate('blocked');
+          setGateMessage(
+            latest.status === 'needs_review'
+              ? 'Your latest exam-entry verification needs review. Complete a successful liveness check before entering the exam.'
+              : 'Your latest exam-entry verification failed. Complete a successful liveness check before entering the exam.',
+          );
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof ApiError && err.status === 404) {
+          setGate('blocked');
+          setGateMessage(
+            'No exam-entry verification was found for this session. Complete the liveness check before entering the exam.',
+          );
+          return;
+        }
+        if (err instanceof ApiError && err.status === 403) {
+          setGate('blocked');
+          setGateMessage(err.detail || 'You are not authorized to enter this exam session.');
+          return;
+        }
+        setGate('error');
+        setGateMessage(
+          err instanceof ApiUnreachableError
+            ? err.message
+            : err?.detail || 'Could not verify your exam-entry status. Please try again.',
+        );
+      }
+    })();
+    return () => controller.abort();
+  }, [sessionId, attempt]);
+
+  if (gate === 'allowed') return <ExamScreen />;
+
+  if (gate === 'checking') {
+    return (
+      <div className="student-page">
+        <InterfaceSelector />
+        <div className="student-wrap">
+          <div className="logo-tile">
+            <ShieldAlert size={26} aria-hidden="true" />
+          </div>
+          <h1>Checking exam access</h1>
+          <p className="student-tag inline-status" role="status" aria-live="polite">
+            <Loader2 size={16} className="spin" aria-hidden="true" /> Verifying your exam-entry
+            identity check…
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const query = new URLSearchParams();
+  if (examId) query.set('examId', examId);
+  if (sessionId) query.set('sessionId', sessionId);
+  const livenessLink = query.toString()
+    ? `/student/liveness?${query.toString()}`
+    : '/student/liveness';
+
+  return (
+    <div className="student-page">
+      <InterfaceSelector />
+      <div className="student-wrap wide">
+        <div
+          className="panel compact liveness-result"
+          role={gate === 'error' ? 'alert' : undefined}
+        >
+          <div className="liveness-result-icon bad">
+            <ShieldAlert size={30} aria-hidden="true" />
+          </div>
+          <h3>
+            {gate === 'error' ? 'Could not verify exam access' : 'Identity verification required'}
+          </h3>
+          <p className="liveness-result-text">{gateMessage}</p>
+          <div className="liveness-stack-actions">
+            {gate === 'error' ? (
+              <button
+                type="button"
+                className="btn btn-blue big-btn"
+                onClick={() => {
+                  setGate('checking');
+                  setGateMessage('');
+                  setAttempt((value) => value + 1);
+                }}
+              >
+                <RefreshCw size={16} aria-hidden="true" /> Try Again
+              </button>
+            ) : (
+              <Link className="btn btn-blue big-btn" to={livenessLink}>
+                Go to Liveness Verification
+              </Link>
+            )}
+            <Link className="btn btn-outline big-btn" to="/">
+              Back to Home
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ExamScreen() {
   const [current, setCurrent] = useState(0);
   const [answers, setAnswers] = useState({}); // question index -> option index
   const [secondsLeft, setSecondsLeft] = useState(EXAM_SECONDS);

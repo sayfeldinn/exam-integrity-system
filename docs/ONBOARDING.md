@@ -1,11 +1,13 @@
 # Onboarding — exam-integrity-system
 
-> M0/M1 runbook. Run `scripts/verify-setup.*` first; then
+> M0/M1/M2 runbook. Run `scripts/verify-setup.*` first; then
 > `cp infra/.env.example infra/.env && docker compose -f infra/docker-compose.yml up --build`.
 > Verified clean on Linux (Arch) at M0 close (2026-12-30); M1 auth/enrollment flow
-> verified on the same Linux host (2026-12-30/31) with the stub face embedder.
-> Windows/WSL2 and macOS steps are documented in the OS matrix and should be
-> confirmed by a teammate on those platforms.
+> verified on the same Linux host (2026-12-30/31) and M2 liveness/gate flow
+> verified on the same host (2026-12-31/2027-01-01) with the stub face embedder
+> (`services/cv-identity`). Validation evidence and gaps:
+> `docs/milestones/M2_VALIDATION.md`. Windows/WSL2 and macOS steps are documented
+> in the OS matrix and should be confirmed by a teammate on those platforms.
 
 ## 1. Prerequisites — OS Matrix
 
@@ -20,7 +22,8 @@
 ## 2. One-Command Setup
 
 ```bash
-# 0. Verify toolchain + ports (5173/8000/5432 by default)
+# 0. Verify toolchain + ports (5173/8000/5432 checked by the script;
+#    M2 cv-identity also binds host port CV_IDENTITY_PORT, default 8001)
 ./scripts/verify-setup.sh              # Linux/macOS/WSL
 # or Windows PowerShell:
 powershell -ExecutionPolicy Bypass -File scripts\verify-setup.ps1
@@ -31,25 +34,29 @@ cp infra/.env.example infra/.env
 # 2. Validate compose (no secrets needed)
 docker compose -f infra/docker-compose.yml config --quiet
 
-# 3. Build & start postgres + api + web (one command)
+# 3. Build & start postgres + cv-identity + api + web (one command)
 docker compose -f infra/docker-compose.yml up --build
 
 # 4. Verify
 curl http://localhost:8000/api/v1/health          # → {"status":"ok","database":"healthy"}
 curl -i http://localhost:8000/health              # → 307 → /api/v1/health
+curl http://localhost:8001/health                 # → {"status":"ok","embedder":"stub","model_version":"stub-deterministic-v1"}
 # open http://localhost:5173/health — page shows health result or "API unreachable"
 # open http://localhost:5173/student/login — M1 sign-in screen
+# open http://localhost:5173/student/liveness — M2 liveness flow (after M1 face enrollment + exam enrollment)
 
 # 5. DB checks (in another terminal)
 docker compose -f infra/docker-compose.yml exec postgres \
-  psql -U exam_user -d exam_integrity -c "\dt"     # 24 domain tables + alembic_version (25 rows)
+  psql -U exam_user -d exam_integrity -c "\dt"     # 25 domain tables + alembic_version (26 rows)
 docker compose -f infra/docker-compose.yml exec api \
-  uv run --no-sync alembic current                 # == head (f3a1b2c4d5e6)
+  uv run --no-sync alembic current                 # == head (a7c4e9b1d2f3)
 ```
 
 The `api` container runs `alembic upgrade head` before starting `uvicorn`, so a
 fresh clone migrates itself. `postgres` uses a TCP healthcheck
-(`pg_isready -h 127.0.0.1`) and `api`/`web` wait for `service_healthy`.
+(`pg_isready -h 127.0.0.1`), `cv-identity` has its own `/health` healthcheck, and
+`api`/`web` wait for `service_healthy` (`api` waits for both `postgres` and
+`cv-identity`).
 `infra/.env.example` includes a valid **non-production** `FACE_EMBEDDING_KEY`
 for local use; generate your own with
 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
@@ -82,12 +89,51 @@ docker compose -f infra/docker-compose.yml cp \
   password is changed.
 - A student then reaches `/student/verify` (`getUserMedia` camera capture →
   review/retake → `POST /api/v1/enrollment/face-reference`).
-- Local compose uses `FACE_EMBEDDER=stub` (deterministic embedding only; **no
-  face detection**). Production sets `FACE_EMBEDDER=insightface` and installs
-  the optional `insightface`/`onnxruntime` packages outside the slim API image.
-  Raw images and embeddings are never stored or returned — only Fernet-encrypted
-  vectors with `model_version` (never commit real biometric data).
+- Starting in M2, face embedding is delegated over HTTP to `services/cv-identity`
+  (`CV_IDENTITY_URL`); the API keeps only the `face_references` encryption and
+  comparison. Local compose runs `cv-identity` with `FACE_EMBEDDER=stub`
+  (deterministic embedding only, **no face detection**). Production sets
+  `FACE_EMBEDDER=insightface` and builds `cv-identity` with the optional ML extra
+  (`docker build --build-arg UV_EXTRA=ml -t cv-identity:ml services/cv-identity`,
+  not exercised by local/CI tests). Raw images and embeddings are never stored or
+  returned — only Fernet-encrypted vectors with `model_version` (never commit
+  real biometric data).
 - Refresh tokens rotate on every `/auth/refresh`; reuse returns `401`.
+
+### M2 liveness & exam-entry flow (local)
+
+After an M1 face reference exists (and the student is enrolled in a published exam):
+
+- Open `http://localhost:5173/student/liveness`, choose the exam, and click
+  **Enable Camera & Start Check**. The page bootstraps/reuses the waiting
+  `exam_sessions` row (`POST /api/v1/exams/{exam_id}/sessions`), requests a
+  one-time randomized challenge (`POST /api/v1/sessions/{id}/liveness-challenges`),
+  runs MediaPipe Face Landmarker locally (vendored wasm/model in
+  `apps/web/client/public/`, no CDN), captures the final JPEG frame with the
+  proof, and submits multipart `challenge_id` + `proof` + `file` to
+  `POST /api/v1/sessions/{id}/identity-verification`.
+- The API validates ownership/challenge state, calls
+  `services/cv-identity` (`POST /api/v1/liveness/verify`) for proof validation +
+  embedding extraction, compares the embedding against the decrypted active
+  `face_references` vector (cosine 0.60 pass / 0.45 review), persists an
+  `exam_entry` `identity_verifications` row, consumes the challenge, and writes
+  an audit row.
+- `/student/exam?sessionId=…` is gated by
+  `GET /api/v1/sessions/{id}/identity-verification`: only a `passed` `exam_entry`
+  verification grants access; reloading restores state from the server.
+- Errors to expect: `404` before any attempt or unknown session/foreign
+  challenge; `409` consumed/superseded challenge or no active face reference;
+  `410` expired challenge (TTL default 120 s); `422` malformed proof / mismatched
+  challenge id / no or multiple faces; `503` cv-identity unavailable (challenge
+  stays unconsumed, retry until expiry).
+- Env additions in `infra/.env.example`: `CV_IDENTITY_PORT=8001`,
+  `CV_IDENTITY_URL=http://cv-identity:8001`, `CV_IDENTITY_TIMEOUT_SECONDS=10`,
+  `FACE_EMBEDDER=stub`, `LIVENESS_CHALLENGE_TTL_SECONDS=120` (10–900),
+  `LIVENESS_ACTION_COUNT=2` (1–3).
+- Privacy: raw frames, videos, live embeddings and landmark streams are never
+  persisted or logged; `liveness_challenges` stores only the action sequence and
+  issued/expires/consumed timestamps. Local/CI uses the stub embedder, which
+  does not detect faces; the real InsightFace path remains a documented gap.
 
 ## 4. Standalone Dev (without Docker)
 
@@ -98,7 +144,12 @@ cd services/api
 uv sync
 uv run uvicorn main:app --reload --port 8000
 
-# web — terminal 2
+# cv-identity — terminal 2 (M2; API calls CV_IDENTITY_URL, default http://localhost:8001)
+cd services/cv-identity
+uv sync --frozen
+FACE_EMBEDDER=stub uv run uvicorn main:app --reload --port 8001
+
+# web — terminal 3
 cd apps/web/client
 npm ci
 cp .env.example .env.local   # VITE_API_URL=http://localhost:8000
@@ -110,11 +161,11 @@ npm run dev                  # http://localhost:5173
 - CORS: the browser calls the API directly (client-side `fetch`); `CORSMiddleware` allows `CORS_ORIGINS` (default `http://localhost:5173,http://localhost:3000`). Do not proxy `/api` through Vite — it would hide CORS.
 - `DATABASE_URL`, `JWT_SECRET`, and `FACE_EMBEDDING_KEY` are required fields in `core/config.py` — missing/invalid values fail fast with a validation error even for commands that do not touch the DB (e.g. `alembic history`).
 
-### Running the M1 checks locally
+### Running the M2 checks locally
 
 ```bash
 # Backend (needs a reachable Postgres where the user can CREATE DATABASE;
-# the suite creates an ephemeral DB, runs alembic upgrade head, drops it)
+# the suite creates an ephemeral DB, runs alembic upgrade head, drops it; 67 tests)
 cd services/api
 export DATABASE_URL="postgresql+asyncpg://exam_user:change-me-local-only@localhost:5432/exam_integrity"
 export JWT_SECRET="local-test-secret" \
@@ -122,12 +173,22 @@ export JWT_SECRET="local-test-secret" \
        FACE_EMBEDDER=stub
 uv run ruff check . && uv run black --check . && uv run python -m compileall -q .
 uv run pytest -q                       # tests/conftest.py provisions its own test DB
-uv run python ../../packages/shared/check_enums.py
-uv run python ../../packages/shared/export_openapi.py | python -m json.tool > /dev/null
+uv run python ../../packages/shared/check_enums.py          # 13 enums
+uv run python ../../packages/shared/export_openapi.py | python -m json.tool > /dev/null  # 30 paths
+
+# CV identity (stub embedder, no model/network; 30 tests)
+cd services/cv-identity
+uv sync --frozen
+uv run ruff check . && uv run black --check . && uv run python -m compileall -q .
+FACE_EMBEDDER=stub uv run pytest -q
 
 # Web
 cd apps/web/client && npm run lint && npx prettier --check . && npm run build
 ```
+
+M2 validation evidence (NFR-1/NFR-2, security/privacy negatives, browser E2E,
+explicit gaps) is recorded in `docs/milestones/M2_VALIDATION.md` with raw JSON
+under `docs/evidence/m2/`.
 
 ## 5. Verify Scripts (M0-28)
 
@@ -142,6 +203,9 @@ cd apps/web/client && npm run lint && npx prettier --check . && npm run build
 - ports free: `WEB_PORT` (default 5173), `API_PORT` (default 8000), `POSTGRES_PORT` (default 5432), read from `infra/.env` when present
 
 Exit code `0` = all required checks passed; `1` = at least one `[FAIL]`.
+M2 adds the `cv-identity` host port (`CV_IDENTITY_PORT`, default 8001); the
+script does not probe it — if 8001 is already in use, set `CV_IDENTITY_PORT` in
+`infra/.env` (compose keeps the internal container port/URL at 8001).
 
 ## 6. Branch Workflow (pointer)
 
@@ -157,11 +221,11 @@ feat/jana/face-enrollment
 
 Allowed `feat/ fix/ docs/ refactor/ test/ chore/` all with `<member-name>/`.
 
-## 7. Troubleshooting (updated after M1)
+## 7. Troubleshooting (updated after M2)
 
 | Symptom | Fix |
 |---|---|
-| `port is already allocated 5432` (or 8000/5173) | Change `POSTGRES_PORT` / `API_PORT` / `WEB_PORT` in `infra/.env` or stop the conflicting process. The stack binds `127.0.0.1` only. |
+| `port is already allocated 5432` (or 8000/5173/8001) | Change `POSTGRES_PORT` / `API_PORT` / `WEB_PORT` / `CV_IDENTITY_PORT` in `infra/.env` or stop the conflicting process. The stack binds `127.0.0.1` only. `CV_IDENTITY_URL` must stay `http://cv-identity:8001` inside compose (internal network port), even if the host port changes (e.g. `CV_IDENTITY_PORT=8011`). |
 | `alembic` / `api` fails with `connection refused` on first boot | **Fixed in M0**: postgres healthcheck now uses `pg_isready -h 127.0.0.1` (TCP) instead of the socket check, which passed during the `initdb` temp-server phase. Pull latest `develop`; verify with `docker compose -f infra/docker-compose.yml config`. |
 | `docker: permission denied` (Linux) | `sudo usermod -aG docker $USER && newgrp docker`, then re-login. |
 | `docker daemon not reachable` | Start Docker Desktop (Windows/macOS) or `sudo systemctl start docker` (Linux). On Windows ensure WSL2 integration is enabled for your distro. |
@@ -169,12 +233,17 @@ Allowed `feat/ fix/ docs/ refactor/ test/ chore/` all with `<member-name>/`.
 | `pydantic` ValidationError: `DATABASE_URL`, `JWT_SECRET`, or `FACE_EMBEDDING_KEY` missing/invalid | `cp infra/.env.example infra/.env`; generate a Fernet key via `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. `core/config.py` searches `../infra/.env`, `../../infra/.env`, `infra/.env`, `.env` relative to `services/api`/repo root. |
 | `API unreachable` in web `/health` | Check `docker compose -f infra/docker-compose.yml logs api`. Ensure `VITE_API_URL=http://localhost:8000` (browser-reachable — not `http://api:8000`, which is Docker-network only). Remember `VITE_API_URL` is baked at **build time** in the web image: rebuild after changing it. |
 | Health shows `degraded` | API is up but DB is unreachable. Check `docker compose ... logs postgres`; run `docker compose ... ps` and wait for `healthy`. |
-| `alembic current` not head (`f3a1b2c4d5e6`) | `docker compose -f infra/docker-compose.yml exec api uv run --no-sync alembic upgrade head`, then check `psql \dt` (24 domain tables + `alembic_version`). |
+| `alembic current` not head (`a7c4e9b1d2f3`) | `docker compose -f infra/docker-compose.yml exec api uv run --no-sync alembic upgrade head`, then check `psql \dt` (25 domain tables + `alembic_version`). |
 | `psql` from host cannot connect | Host port is `127.0.0.1:${POSTGRES_PORT:-5432}`. Use `PGPASSWORD=... psql -h 127.0.0.1 -U exam_user -d exam_integrity`, or run inside the container with `docker compose ... exec postgres psql ...`. |
 | `uv run pytest` fails to connect to Postgres | Inside compose, `DATABASE_URL` uses host `postgres`; host-run tests need `localhost` (see §4). Tests create/drop an ephemeral database, so the DB user must be allowed to `CREATE DATABASE`. |
 | Login returns 403 `Password change required` | Provisioned accounts must call `/auth/change-password` first. The web client redirects to `/change-password` automatically. |
-| Face enrollment returns `503` | `FACE_EMBEDDER=insightface` is the production default; the slim API image does not bundle `insightface`/`onnxruntime`. Use `FACE_EMBEDDER=stub` for local UI/dev, or install the optional ML deps in a dedicated deployment. |
-| Face enrollment returns `422` on a real webcam photo with stub | The stub does not detect faces (it accepts any decodable image). With `insightface`, 422 means 0 or >1 faces — retake with one centered face. |
+| Face enrollment or liveness verification returns `503` | If `cv-identity` is down/unhealthy, the API maps it to `503` (the liveness challenge stays unconsumed — retry after it recovers). Check `docker compose -f infra/docker-compose.yml ps cv-identity` and its logs. If `cv-identity` runs with `FACE_EMBEDDER=insightface` without the optional ML extra/model, it also returns `503`: use `FACE_EMBEDDER=stub` locally or build with `--build-arg UV_EXTRA=ml`. |
+| Face enrollment returns `422` on a real webcam photo with stub | The stub (`cv-identity` `FACE_EMBEDDER=stub`) does not detect faces (it accepts any decodable image). With `insightface`, `422` means 0 or >1 faces — retake with one centered face. |
+| Liveness verify returns `409` “no active face reference” | Complete M1 face enrollment at `/student/verify` first (or re-enroll if the reference was deactivated). |
+| Liveness challenge returns `410` expired | The challenge TTL (default 120 s) elapsed; the page requests a fresh challenge — restart the check before the TTL expires. |
+| Liveness verification returns `403`/`404` | `403` = student account is not the owning student of that session (or not a student); `404` = unknown session or challenge not bound to this session. Check you opened `/student/liveness` with the right student account. |
+| MediaPipe fails to load / no face detected | Ensure the web image is rebuilt (vendored assets under `apps/web/client/public/mediapipe` and `public/models/`); local dev serves them from `public/`. Good front lighting and one centered face are required for detection. |
+| Liveness page stuck after choosing exam / clicking continue | Fixed in M2: URL sync uses `history.replaceState` instead of router navigation so the page state machine is not remounted. Rebuild the web image (`docker compose -f infra/docker-compose.yml up --build -d web`). |
 | Old containers/volume after model changes | `docker compose -f infra/docker-compose.yml down -v && docker compose -f infra/docker-compose.yml up --build` (recreates DB and re-runs migrations). |
 | Slow `node_modules` on Windows | Move clone inside WSL FS (not `C:\` mounted via `/mnt/c`). |
 | Frontend demo on port 4000? | Not needed — the real backend is FastAPI on port 8000; `apps/web/server/` is optional legacy demo code. |
@@ -184,4 +253,4 @@ Log new fixes here + `docs/PROGRESS_LOG.md` (retro).
 
 ## 8. For Late Joiners
 
-Same steps as §2. Ask sayfeldinn for `.env` values (never committed). See `docs/STARTING_PLAN.md` orientation and `docs/milestones/M1_IMPLEMENTATION_PLAN.md` for the current milestone.
+Same steps as §2. Ask sayfeldinn for `.env` values (never committed). See `docs/STARTING_PLAN.md` orientation, `docs/milestones/M2_VALIDATION.md` for what M2 verified, and `docs/milestones/M3_IMPLEMENTATION_PLAN.md` for the current milestone (M3 — Continuous Re-verification, issues `#100`–`#111`).

@@ -154,6 +154,7 @@ Rules that apply to every row:
 | BR-14 | Only one active face reference per student | Partial unique index (migration) |
 | BR-15 | Audit logs are append-only | Database privileges (migration) |
 | BR-16 | Recording access is restricted to assigned proctors and course instructors | Service layer and audit |
+| BR-17 | A liveness challenge is bound to one student + exam session, is one-time (consumed or invalidated), and expires (`expires_at > issued_at`); only the latest unconsumed challenge is valid | Service layer + CHECK constraint (M2) |
 
 ---
 
@@ -185,6 +186,7 @@ Rules that apply to every row:
 | 22 | `incident_reports` | Frozen incident report | Reports |
 | 23 | `notifications` | In-app messages to users | Notifications |
 | 24 | `audit_logs` | Append-only record of sensitive actions | Security |
+| 25 | `liveness_challenges` | One-time randomized liveness challenge bound to a student exam session (M2) | Identity |
 
 ---
 
@@ -270,6 +272,24 @@ GPA is excluded on purpose. It changes over time, so reports store the value at 
 | created_at | timestamptz | NN | |
 
 The live embedding is **not stored**. Only the result and confidence are stored.
+
+**`liveness_challenges`** (added in M2, migration `a7c4e9b1d2f3`)
+
+| Attribute | Type | Null | Notes |
+|---|---|---|---|
+| id | uuid | NN | PK (`challenge_id` in API) |
+| exam_session_id | uuid | NN | FK exam_sessions.id (ON DELETE CASCADE), indexed |
+| student_user_id | uuid | NN | FK students.user_id (ON DELETE CASCADE), indexed; owner for scoping/audit |
+| actions | varchar(32)[] | NN | Ordered randomized action sequence (`blink_twice`, `turn_head_left`, `turn_head_right`); 1–5 actions (CHECK) |
+| issued_at | timestamptz | NN | Default now() |
+| expires_at | timestamptz | NN | Must be after issued_at (CHECK); default TTL 120 s |
+| consumed_at | timestamptz | | Set when a verification attempt is evaluated (pass or fail) |
+| invalidated_at | timestamptz | | Set when a newer challenge is issued for the same session |
+| created_at | timestamptz | NN | Default now() |
+
+No biometric payload (frame, embedding, landmark stream) is stored in this table.
+A challenge is usable only while `consumed_at IS NULL AND invalidated_at IS NULL AND
+expires_at > now()` (BR-17).
 
 ### 7.3 Academics
 
@@ -543,6 +563,7 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 | R30 | users to notifications | 1 : N | notifications.recipient_user_id | Each user receives many notifications. |
 | R31 | users to audit_logs | 1 : N (optional) | audit_logs.actor_user_id | Records who performed each action. Null for system actions. |
 | R32 | users to violations (reviewed_by, flagged_by) | 1 : N (optional) | violations.reviewed_by, violations.flagged_by | Records who reviewed or flagged. Null until that action happens. |
+| R33 | exam_sessions to liveness_challenges | 1 : N | liveness_challenges.exam_session_id | M2: each issuance is a one-time challenge row; only the latest unconsumed one is valid. |
 
 **Where 1:1 is used:**
 - `students.user_id` (R3): a student is one specific kind of user.
@@ -732,7 +753,8 @@ Every other relationship is one-to-many. Many-to-many relationships are resolved
 1. **Revision 1 (initial):** all tables, enums, primary keys, foreign keys, and unique indexes, with placeholder seed values for `risk_weights`.
 2. **Revision 2 (constraints):** CHECK constraints and partial unique index for BR-10 to BR-14.
 3. **Revision 3 (audit privileges):** restrict UPDATE and DELETE on `audit_logs`.
-4. **Revision N (weights):** added when the supervisor approves real weights. Inserts new rows, never edits old ones.
+4. **Revision 4 (M2 liveness challenges):** migration `a7c4e9b1d2f3` adds `liveness_challenges` (no biometric payload; BR-17 one-time/expiry semantics).
+5. **Revision N (weights):** added when the supervisor approves real weights. Inserts new rows, never edits old ones.
 
 Each change gets its own migration. Shared migrations are never edited after they are shared.
 

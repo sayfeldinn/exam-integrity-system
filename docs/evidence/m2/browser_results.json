@@ -1,0 +1,61 @@
+{
+  "checks": [
+    {
+      "name": "Liveness page restores passed verification state",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Exam gate allows session with passed server verification",
+      "ok": true,
+      "detail": "http://localhost:5173/student/exam?sessionId=b5229e44-e6c8-4378-972f-32328be36cf6&examId=a9c845d1-b9ce-41fa-94a0-619e095cb52d"
+    },
+    {
+      "name": "Reload re-fetches latest verification and keeps exam access",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Exam gate blocks session without passed exam_entry verification",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Blocked gate links to liveness ready state",
+      "ok": true,
+      "detail": "http://localhost:5173/student/liveness?examId=a9c845d1-b9ce-41fa-94a0-619e095cb52d&sessionId=c7d126cc-a581-44b2-bf51-8d7b670d49f7"
+    },
+    {
+      "name": "Liveness exam picker bootstraps exam session and reaches ready state",
+      "ok": true,
+      "detail": "http://localhost:5173/student/liveness?sessionId=ee5ff335-9a0c-43b4-b3e8-63342e6a8c14&examId=a9c845d1-b9ce-41fa-94a0-619e095cb52d"
+    },
+    {
+      "name": "MediaPipe Face Landmarker loads vendored wasm/model and detects face in fake camera stream",
+      "ok": true,
+      "detail": "3034 ms from click to face badge"
+    },
+    {
+      "name": "Liveness capture HUD shows action prompt and face badge",
+      "ok": true,
+      "detail": "← Interface Selector | M2 Browser Student | Student · m2.browser@example.edu | Sign out | STEP 5 OF 5 | Liveness Verification | Complete a quick randomized motion check to confirm your identity before entering the exam. | CS401 Midterm | CS-401 · Algorithms | Face detected | ACTION 1 OF 2 | Blink tw"
+    },
+    {
+      "name": "Camera preview is live 640x480 (fake Y4M stream)",
+      "ok": true,
+      "detail": "{\"width\":640,\"height\":480,\"readyState\":4,\"paused\":false,\"currentTime\":7.785579}"
+    },
+    {
+      "name": "Cancel Check returns to ready and removes preview",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "No browser console/page errors",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "consoleErrors": [],
+  "ok": true
+}

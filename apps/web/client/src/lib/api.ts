@@ -1,5 +1,5 @@
 /**
- * Typed API client for the Exam Integrity System backend (contract v0.3.0).
+ * Typed API client for the Exam Integrity System backend (contract v0.4.0).
  *
  * Consumes the frozen contract (docs/API_CONTRACT.md) and the canonical shared
  * types (packages/shared/types) — type-only imports, so the existing JSX app
@@ -72,6 +72,12 @@ export type {
   IdentityVerification,
   FaceReferenceResponse,
 } from '../../../../../packages/shared/types/enrollment';
+export type {
+  LivenessAction,
+  LivenessEvent,
+  LivenessProof,
+  LivenessChallenge,
+} from '../../../../../packages/shared/types/liveness';
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
@@ -341,6 +347,46 @@ export function enrollFaceReference(
   const form = new FormData();
   form.append('file', file, filename);
   return request<FaceReferenceResponse>('/api/v1/enrollment/face-reference', {
+    method: 'POST',
+    formData: form,
+  });
+}
+
+// --- Exam sessions, liveness & exam-entry verification (M2) ----------------
+
+export function createExamSession(examId: string): Promise<ExamSession> {
+  return request<ExamSession>(`/api/v1/exams/${examId}/sessions`, { method: 'POST' });
+}
+
+export function createLivenessChallenge(sessionId: string): Promise<LivenessChallenge> {
+  return request<LivenessChallenge>(`/api/v1/sessions/${sessionId}/liveness-challenges`, {
+    method: 'POST',
+  });
+}
+
+export function getIdentityVerification(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<IdentityVerification> {
+  return request<IdentityVerification>(`/api/v1/sessions/${sessionId}/identity-verification`, {
+    signal,
+  });
+}
+
+export function submitIdentityVerification(
+  sessionId: string,
+  payload: {
+    file: Blob;
+    challengeId: string;
+    proof: LivenessProof;
+    filename?: string;
+  },
+): Promise<IdentityVerification> {
+  const form = new FormData();
+  form.append('file', payload.file, payload.filename ?? 'liveness.jpg');
+  form.append('challenge_id', payload.challengeId);
+  form.append('proof', JSON.stringify(payload.proof));
+  return request<IdentityVerification>(`/api/v1/sessions/${sessionId}/identity-verification`, {
     method: 'POST',
     formData: form,
   });

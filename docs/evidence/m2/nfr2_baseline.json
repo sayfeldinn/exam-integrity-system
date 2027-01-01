@@ -1,0 +1,61 @@
+{
+  "mode": "baseline",
+  "timestamp": "2027-01-01T13:30:39.894Z",
+  "host": {
+    "cpu": "Intel(R) Core(TM) i7-10750H CPU @ 2.60GHz",
+    "logicalCpus": 12,
+    "node": "v26.13.1",
+    "chromium": "155.0.8059.84",
+    "headless": true,
+    "flags": [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+      "--use-file-for-fake-video-capture=/tmp/opencode/fake.y4m",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader"
+    ],
+    "inputVideo": "fake Y4M 640x480 @ 25 fps looped single face image (astronaut.png)"
+  },
+  "nfr": {
+    "ready": true,
+    "delegate": "none",
+    "errors": [],
+    "frames": 299,
+    "faceFrames": 0,
+    "detectMsSum": 0.2999999988824129,
+    "detectMsMax": 0.09999999962747097,
+    "measureStartPerf": 2637.0999999996275,
+    "measureEndPerf": 17650.799999998882,
+    "elapsedMs": 15013.699999999255,
+    "firstFaceMs": null,
+    "videoFramesDuringWindow": 372,
+    "complete": true,
+    "video": {
+      "width": 640,
+      "height": 480
+    },
+    "fps": 19.91514416832725
+  },
+  "derived": {
+    "detect_fps": 19.92,
+    "detect_ms_mean": 0,
+    "detect_ms_max": 0.1,
+    "face_frame_ratio": 0,
+    "source_video_fps_window": 24.78,
+    "wall_seconds": 14.97,
+    "cpu_seconds_delta": 22.64,
+    "cpu_percent_of_one_core": 151.2,
+    "cpu_percent_of_all_logical_cpus": 12.6,
+    "cpu_by_type_delta_seconds": {
+      "browser": 0.09,
+      "renderer": 0.83,
+      "GPU": 21.47,
+      "network.mojom.NetworkService": 0,
+      "storage.mojom.StorageService": 0,
+      "video_capture.mojom.VideoCaptureService": 0.25
+    },
+    "renderer_task_duration_seconds": 0.422,
+    "renderer_script_duration_seconds": 0.113
+  },
+  "pageErrors": []
+}
