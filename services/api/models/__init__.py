@@ -11,6 +11,7 @@ from models.exam_session import ExamSession
 from models.face_reference import FaceReference
 from models.identity_verification import IdentityVerification
 from models.incident_report import IncidentReport
+from models.liveness_challenge import LivenessChallenge
 from models.notification import Notification
 from models.proctor_assignment import ProctorAssignment
 from models.recording import Recording
@@ -38,6 +39,7 @@ __all__ = [
     "FaceReference",
     "IdentityVerification",
     "IncidentReport",
+    "LivenessChallenge",
     "Notification",
     "ProctorAssignment",
     "Recording",

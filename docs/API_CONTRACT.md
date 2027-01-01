@@ -1,16 +1,16 @@
 # API Contract
 
-**Version:** v0.3.0 — frozen at M1 close (2026-12-30)
+**Version:** v0.4.0 — M2 Liveness Detection (2026-12-31; frozen at M2 close)
 
 > **Source of truth for types:** `packages/shared/` (TypeScript + Python enums).
 > **Source of truth for the database schema:** `docs/database_design.md` (v0.1) and the
-> SQLAlchemy models in `services/api/models/` (Alembic head `f3a1b2c4d5e6`, 24 tables).
+> SQLAlchemy models in `services/api/models/` (Alembic head `a7c4e9b1d2f3`, 25 tables).
 > Changes to this contract must update `packages/shared/` first, then `docs/API_CONTRACT.md`.
 > Canonical OpenAPI export: `python packages/shared/export_openapi.py`.
 
 - **Base URL (local):** `http://localhost:8000` (browser-side `VITE_API_URL`)
 - **Prefix:** `/api/v1`
-- **Content type:** `application/json` (UTF-8), except face-enrollment upload (`multipart/form-data`)
+- **Content type:** `application/json` (UTF-8), except face-enrollment upload and exam-entry identity-verification upload (`multipart/form-data`)
 - **IDs:** UUID v4 strings
 - **Timestamps:** ISO-8601 UTC with timezone (`2026-12-30T12:00:00Z`)
 - **Auth:** `Authorization: Bearer <access_token>` on every `/api/v1/*` route except
@@ -65,6 +65,9 @@ resource relationship; missing/invalid/expired tokens return `401` with
 | `GET /exams/{id}/proctors` | Course instructor or assigned proctor |
 | `POST/DELETE /exams/{id}/proctors`, `POST/DELETE /exams/{id}/enrollments` | Instructor of the exam's course |
 | `GET /exams/{id}/students` | Course instructor or assigned proctor |
+| `POST /exams/{id}/sessions` | `student` enrolled in the published exam (`exam_enrollments`); own waiting session only |
+| `POST /sessions/{id}/liveness-challenges` | Owning `student` of the exam session only |
+| `POST /sessions/{id}/identity-verification`, `GET /sessions/{id}/identity-verification` | Owning `student` of the exam session only |
 | `POST /enrollment/face-reference` | `student` with an existing `students` profile |
 
 ### Shared error responses
@@ -81,15 +84,16 @@ Error bodies use FastAPI's standard shape:
 | `401 Unauthorized` | Missing/invalid/expired access token, bad login credentials, inactive account, invalid/expired/revoked refresh token |
 | `403 Forbidden` | Authenticated but wrong role, wrong resource owner/relationship, or `must_change_password=true` on an application route |
 | `404 Not Found` | Referenced resource does not exist (or student profile missing) |
-| `409 Conflict` | Uniqueness or state conflict (duplicate course/exam code, duplicate enrollment/instructor/proctor, last instructor removal, non-draft exam edit, cancelled exam publish/cancel, exam already started enrollment change (BR-5)) |
+| `409 Conflict` | Uniqueness or state conflict (duplicate course/exam code, duplicate enrollment/instructor/proctor, last instructor removal, non-draft exam edit, cancelled exam publish/cancel, exam already started enrollment change (BR-5), exam not published for session bootstrap, session closed, liveness challenge consumed/superseded, no active face reference) |
+| `410 Gone` | Liveness challenge expired (`"Liveness challenge expired; request a new challenge"`) |
 | `413 Content Too Large` | Face image exceeds `FACE_MAX_UPLOAD_BYTES` (default 5 MB) |
 | `415 Unsupported Media Type` | Face upload is not JPEG/PNG/WEBP content type |
-| `422 Unprocessable Entity` | Request validation failure, end-before-start schedule, face count != 1, password policy failure, unknown profile fields |
-| `503 Service Unavailable` | Face embedder / optional InsightFace dependencies unavailable |
+| `422 Unprocessable Entity` | Request validation failure, end-before-start schedule, face count != 1, malformed/mismatched liveness proof, password policy failure, unknown profile fields |
+| `503 Service Unavailable` | `cv-identity` service unavailable/timeout, or its optional InsightFace embedder dependencies are unavailable |
 
 ---
 
-## 2. Implemented endpoints (M0 + M1)
+## 2. Implemented endpoints (M0 + M1 + M2)
 
 ### Health
 
@@ -477,10 +481,13 @@ exam-enrollment snapshot timestamp).
 Pipeline:
 
 1. Validate content type (`415`), size (`413`), and decodable image bytes (`400`).
-2. Extract exactly one face embedding via the configured embedder. Production uses
-   InsightFace `buffalo_l` (`model_version: "insightface-buffalo_l-v1"`) via lazy optional
-   imports; local UI/tests may set `FACE_EMBEDDER=stub` (`"stub-deterministic-v1"`,
-   **does not** detect faces and must not be used in production).
+2. Delegate embedding extraction to the decoupled `services/cv-identity` service over
+   HTTP (`CV_IDENTITY_URL`, `CV_IDENTITY_TIMEOUT_SECONDS`). cv-identity validates the
+   image and extracts exactly one face embedding; production uses InsightFace
+   `buffalo_l` (`model_version: "insightface-buffalo_l-v1"`) via lazy optional imports,
+   while local UI/CI may set `FACE_EMBEDDER=stub` (`"stub-deterministic-v1"`, **does
+   not** detect faces and must not be used in production). The API never imports
+   InsightFace/MediaPipe and does not contact cv-identity at process startup.
 3. Encrypt the embedding at rest with Fernet using `FACE_EMBEDDING_KEY` and store it in
    `face_references` (`embedding_encrypted`, `model_version`, `is_active=true`).
    Raw images and live embeddings are never stored or logged. Any previous active
@@ -520,16 +527,156 @@ Pipeline:
 
 Errors: `401` unauthenticated; `403` non-student or `must_change_password=true`;
 `404` missing student profile; `400` unreadable/unsupported image; `413` oversized;
-`415` wrong content type; `422` no face or multiple faces detected; `503` embedder
-dependencies unavailable; `500` embedder returned an invalid vector (details not echoed).
+`415` wrong content type; `422` no face or multiple faces detected; `503` cv-identity
+unavailable/timeout or embedder dependencies unavailable; `500` invalid vector (details
+not echoed).
 
 ---
 
-## 3. Not yet implemented (M2+)
+### Exam sessions, liveness challenges & exam-entry verification (M2)
 
-M2 and later add liveness detection, exam sessions/connections, recordings, AI event
-ingestion, violations/flags/review, notifications, reports/analytics, etc. Proctoring
-and violation-review routes are **not** part of v0.3.0. Any new endpoint must:
+The pre-exam flow is: bootstrap/reuse the student's session for a published exam →
+request a one-time randomized liveness challenge → browser runs MediaPipe Face
+Landmarker locally (blink + head turn) and submits the final frame + proof → API
+delegates validation/embedding to `services/cv-identity`, matches the embedding
+against the active encrypted `face_references` vector, persists an `exam_entry`
+`identity_verifications` row, and consumes the challenge. The web exam screen is
+gated on a `passed` exam-entry verification for the session.
+
+No raw frames, videos, live embeddings, or landmark streams are persisted or logged;
+challenge rows contain no biometric payload.
+
+#### `POST /api/v1/exams/{exam_id}/sessions` — role `student` (enrolled in the exam)
+
+Creates or reuses the student's `exam_sessions` row for a `published` exam in which the
+student has an `exam_enrollments` snapshot (`status: "waiting"` when created; existing
+`waiting`/`in_progress` sessions are reused). One session per `(exam_id, student_user_id)`
+(unique constraint).
+
+**Response `200 OK` — `ExamSessionResponse`** (same shape as `ExamSession`):
+
+```json
+{
+  "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "exam_id": "9b2d0c4e-2f6a-4e8b-8d1c-7a3b5c6d7e8f",
+  "student_user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+  "status": "waiting",
+  "started_at": null,
+  "ended_at": null,
+  "created_at": "2026-12-31T12:00:00Z",
+  "updated_at": "2026-12-31T12:00:00Z"
+}
+```
+
+Errors: `401` unauthenticated; `403` non-student, `must_change_password=true`, or
+student not enrolled in the exam; `404` unknown exam; `409` exam not `published`
+(draft/cancelled) or existing session is `submitted`/`terminated`; `422` malformed UUID.
+
+#### `POST /api/v1/sessions/{session_id}/liveness-challenges` — owning `student`
+
+Issues a one-time randomized challenge bound to the session/student. The action
+sequence is drawn randomly without replacement from
+`{blink_twice, turn_head_left, turn_head_right}` (default 2 actions per challenge,
+configurable via `LIVENESS_ACTION_COUNT`). Any previous unconsumed challenge for the
+session is invalidated (`invalidated_at`). TTL defaults to 120 s
+(`LIVENESS_CHALLENGE_TTL_SECONDS`).
+
+**Response `201 Created` — `LivenessChallenge`**
+
+```json
+{
+  "challenge_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "exam_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "actions": ["blink_twice", "turn_head_right"],
+  "issued_at": "2026-12-31T12:00:00Z",
+  "expires_at": "2026-12-31T12:02:00Z",
+  "ttl_seconds": 120
+}
+```
+
+Errors: `401` unauthenticated; `403` non-student or session belongs to another student;
+`404` unknown session; `409` session is `submitted`/`terminated`; `422` malformed UUID.
+
+#### `POST /api/v1/sessions/{session_id}/identity-verification` — owning `student`
+
+`multipart/form-data` fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `file` | file | Final frame JPEG/PNG/WEBP, ≤ `FACE_MAX_UPLOAD_BYTES` (5 MB), exactly one face |
+| `challenge_id` | string (UUID) | Must match an unconsumed, unexpired challenge bound to this session |
+| `proof` | string (JSON) | `LivenessProof`: `{ challenge_id, events: [{ action, started_at, completed_at }], fps, completed_at }`, timestamps ISO-8601 with timezone |
+
+Pipeline:
+
+1. Validate ownership, media type (`415`), size (`413`), image bytes (`400`), proof JSON
+   schema (`422`), and that `proof.challenge_id == challenge_id` (`422`).
+2. Lock the challenge row: unknown/foreign-session challenge → `404`; superseded or
+   consumed → `409`; expired (`now >= expires_at`) → `410`. Rejected attempts do not
+   consume the challenge (except expiry) and do not persist a verification or audit row;
+   every persisted `identity_verifications` row below is paired with an `audit_logs`
+   entry containing no biometric payloads.
+3. Require an active `face_references` row for the student (`409` if none).
+4. Call `cv-identity` (`POST {CV_IDENTITY_URL}/api/v1/liveness/verify`) with the frame,
+   proof, expected actions, and challenge window. cv-identity validates proof
+   order/timing/fps/min-duration, requires exactly one face, and extracts a 512-d
+   embedding with `model_version`. Timeout/connection/5xx → `503`; invalid/no/multiple
+   face → `400`/`422`. The challenge stays unconsumed on `503`/image error so the
+   student can retry until expiry.
+5. If liveness proof validation fails (`liveness_passed: false`), consume the challenge
+   and persist `identity_verifications` with `verification_type: "exam_entry"`,
+   `status: "failed"`, `confidence_score: null`, `model_version`, `exam_session_id`,
+   and `face_reference_id` (active reference), then return `201` with that row.
+6. Otherwise compare the embedding with the decrypted active reference (cosine, same
+   thresholds as enrollment): `>= 0.60` → `passed`, `>= 0.45` → `needs_review`,
+   `< 0.45` → `failed`; dimension mismatch/decryption failure → `needs_review` with
+   null confidence. Clip similarity to `[0, 1]`, round to 4 decimals. Consume the
+   challenge and insert the `exam_entry` verification row atomically.
+
+**Response `201 Created` — `IdentityVerificationResponse`** (`verification_type:
+"exam_entry"`, `exam_session_id` set, `face_reference_id` = active reference):
+
+```json
+{
+  "id": "d1e2f3a4-b5c6-4d7e-8f90-1a2b3c4d5e6f",
+  "student_user_id": "7d4e9c2a-1b3f-4a8e-9c2d-5f6a7b8c9d0e",
+  "face_reference_id": "c1a2b3c4-d5e6-4f70-8a91-b2c3d4e5f607",
+  "exam_session_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "verification_type": "exam_entry",
+  "status": "passed",
+  "confidence_score": 0.9123,
+  "model_version": "insightface-buffalo_l-v1",
+  "verified_at": "2026-12-31T12:00:12Z",
+  "reviewed_by": null,
+  "reviewed_at": null,
+  "created_at": "2026-12-31T12:00:12Z"
+}
+```
+
+Errors: `401` unauthenticated; `403` non-student or session owned by another student;
+`404` unknown session or challenge not bound to this session; `409` challenge
+consumed/superseded or no active face reference; `410` challenge expired; `413`
+oversized; `415` wrong content type; `422` malformed proof / mismatched challenge_id /
+no face / multiple faces; `503` cv-identity unavailable.
+
+#### `GET /api/v1/sessions/{session_id}/identity-verification` — owning `student`
+
+Returns the latest `exam_entry` verification row for the session, ordered by
+`verified_at DESC, created_at DESC` (used by the web client to restore state after
+reload).
+
+**Response `200 OK` — `IdentityVerificationResponse`** (shape above). Errors: `401`
+unauthenticated; `403` non-student or foreign session; `404` unknown session or no
+verification recorded for the session yet.
+
+---
+
+## 3. Not yet implemented (M3+)
+
+M3 and later add continuous re-verification during an active session, connections,
+recordings, AI event ingestion, violations/flags/review, risk scoring, notifications,
+reports/analytics, etc. Proctoring and violation-review routes are **not** part of
+v0.4.0. Any new endpoint must:
 
 1. be implemented under `services/api/routers/` with Pydantic schemas in `services/api/schemas/`;
 2. be added to this document and `packages/shared/` in the same PR;
@@ -537,7 +684,7 @@ and violation-review routes are **not** part of v0.3.0. Any new endpoint must:
 
 ---
 
-## 4. Canonical enums (schema v0.1)
+## 4. Canonical enums (contract v0.4.0)
 
 Values mirror `services/api/models/enums.py` and `packages/shared/violation.py`
 (parity checked by `packages/shared/check_enums.py`).
@@ -556,6 +703,7 @@ Values mirror `services/api/models/enums.py` and `packages/shared/violation.py`
 | `RiskBand` | `normal`, `review`, `high` |
 | `VerificationType` | `enrollment`, `exam_entry` |
 | `VerificationStatus` | `passed`, `failed`, `needs_review` |
+| `LivenessAction` | `blink_twice`, `turn_head_left`, `turn_head_right` |
 
 ---
 
@@ -601,6 +749,18 @@ JSON shapes the API returns; list endpoints wrap items as `{ "items": [...] }`.
 
 - `FaceReferenceResponse`: `{ id, student_user_id, model_version, is_active, created_at, verification: IdentityVerification }`
   (the encrypted embedding is never returned).
+
+### Liveness / exam-entry types (M2)
+
+- `ExamSessionResponse`: `{ id, exam_id, student_user_id, status, started_at, ended_at, created_at, updated_at }`
+  (same shape as `ExamSession`; `status: "waiting"` on bootstrap)
+- `LivenessAction`: `"blink_twice" | "turn_head_left" | "turn_head_right"`
+- `LivenessEvent`: `{ action: LivenessAction; started_at: string; completed_at: string }`
+- `LivenessProof`: `{ challenge_id: string; events: LivenessEvent[]; fps: number; completed_at: string }`
+- `LivenessChallenge`: `{ challenge_id, exam_session_id, actions: LivenessAction[], issued_at, expires_at, ttl_seconds }`
+- `LivenessChallengeResponse` (API schema) mirrors `LivenessChallenge`
+- `IdentityVerification` / `IdentityVerificationResponse`: unchanged shape; exam-entry
+  rows use `verification_type: "exam_entry"` and set `exam_session_id` + `face_reference_id`
 
 ### Course / exam types
 
@@ -668,18 +828,20 @@ A violation links to the AI events that formed it through `violation_events`
 (`violation_id`, `ai_event_id`). Review/flag pairs are written together (BR-10/BR-11,
 enforced by DB CHECK constraints as of M1). `confidence_score` is `0..1` (BR-13).
 
-### Schema tables (24 migrated in M1)
+### Schema tables (25 migrated in M2)
 
 M0's 22 tables plus `face_references` and `identity_verifications` (migration
 `f3a1b2c4d5e6`, which also adds BR-10/BR-11 CHECK constraints and BR-15 append-only
-triggers/privilege revokes on `audit_logs`).
+triggers/privilege revokes on `audit_logs`), plus `liveness_challenges` (migration
+`a7c4e9b1d2f3`: one-time challenge bound to student + exam session, action sequence
+array, issued/expires/consumed/invalidated timestamps; no biometric payload columns).
 
 `users`, `user_roles`, `refresh_tokens`, `students`, `courses`,
 `course_enrollments`, `course_instructors`, `exams`, `exam_enrollments`,
 `proctor_assignments`, `exam_sessions`, `connection_events`, `recordings`,
 `ai_events`, `violations`, `violation_events`, `violation_clips`,
 `risk_weights`, `risk_snapshots`, `incident_reports`, `notifications`,
-`audit_logs`, `face_references`, `identity_verifications`.
+`audit_logs`, `face_references`, `identity_verifications`, `liveness_challenges`.
 
 ---
 
@@ -693,7 +855,7 @@ The full generated schema is available via
 openapi: 3.1.0
 info:
   title: Exam Integrity System API
-  version: 0.3.0
+  version: 0.4.0
 paths:
   /api/v1/health:
     get:
@@ -732,7 +894,7 @@ components:
 
 Every other `/api/v1/*` operation in the generated OpenAPI document declares
 `security: [{ HTTPBearer: [] }]`. Automated contract tests assert:
-version `0.3.0`, unchanged health shape, bearer security on every non-allowlisted
+version `0.4.0`, unchanged health shape, bearer security on every non-allowlisted
 route, and `401` for unauthenticated requests to every protected route.
 
 ---
@@ -744,3 +906,4 @@ route, and `401` for unauthenticated requests to every protected route.
 | v0.1.0 | 2026-09 | Initial M0 freeze — legacy `students`/`sessions`/`violations` schema (later replaced) |
 | v0.2.0 | 2026-12-30 | Re-frozen at M0 close against `docs/database_design.md` v0.1 and the 22 migrated tables; health endpoint documented with `database` field; withdrawn unimplemented legacy session/violation endpoints |
 | v0.3.0 | 2026-12-30 | M1: auth (login/refresh/logout/me/change-password, JWT + rotating refresh tokens, forced password change), RBAC matrix, students, courses, exams/proctors/publish snapshot, face enrollment endpoint, `VerificationType`/`VerificationStatus` enums, 24 tables/migration `f3a1b2c4d5e6`; health contract unchanged |
+| v0.4.0 | 2026-12-31 | M2: exam session bootstrap (`POST /exams/{id}/sessions`), one-time randomized liveness challenges (`POST /sessions/{id}/liveness-challenges`, `liveness_challenges` table/migration `a7c4e9b1d2f3`), exam-entry identity verification (`POST`/`GET /sessions/{id}/identity-verification`), `LivenessAction` enum + liveness proof/challenge types, enrollment embedding delegated to `cv-identity`, 25 tables; existing v0.3.0 shapes preserved (additive only) |

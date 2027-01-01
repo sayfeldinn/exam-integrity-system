@@ -1,5 +1,8 @@
 # M2 Implementation Plan — Liveness Detection (Drafted at M1 Close)
 
+> **Status: COMPLETE** — released `v0.3.0` (2027-01-01); all 12 issues
+> (`#85`–`#96`) closed. Validation evidence: [`M2_VALIDATION.md`](./M2_VALIDATION.md).
+
 > Scope: **M2 — Liveness Detection** (Weeks 5–6 in the original timeline). Ship a
 > real pre-exam identity verification flow: the web client runs a randomized
 > liveness challenge locally, `services/cv-identity` validates the liveness
@@ -21,37 +24,37 @@
 
 ## Definition of Done for M2
 
-- [ ] Liveness approach validated in `research/liveness/`: randomized active
+- [x] Liveness approach validated in `research/liveness/`: randomized active
       challenge (blink + head-turn) with documented thresholds, limitations
       (client-side proof spoofing risk), and measured FPS/CPU basis
-- [ ] `services/cv-identity` runs as a decoupled FastAPI service (own
+- [x] `services/cv-identity` runs as a decoupled FastAPI service (own
       Dockerfile/uv project/compose service) exposing `/health`, face embedding
       extraction and liveness verification; API does not import InsightFace/
       MediaPipe into its event loop
-- [ ] API adds exam-session bootstrap + one-time liveness challenge issuance +
+- [x] API adds exam-session bootstrap + one-time liveness challenge issuance +
       `exam_entry` identity verification orchestration, with RBAC/resource
       scoping (student own session/exam only), replay/expiry protection, and
       `identity_verifications` persistence (no raw frames/embeddings/live
       embeddings stored)
-- [ ] Enrollment endpoint delegates embedding extraction to `cv-identity`
+- [x] Enrollment endpoint delegates embedding extraction to `cv-identity`
       (single model/version boundary; M1 public contract response unchanged
       apart from additive version bump if needed)
-- [ ] Web client runs MediaPipe Face Landmarker in-browser (≥ 15 FPS target),
+- [x] Web client runs MediaPipe Face Landmarker in-browser (≥ 15 FPS target),
       guides the student through the randomized challenge, captures the final
       frame, submits the proof/frame, and handles passed / failed / needs_review
       / unavailable / retry states with accessible labels & keyboard support
-- [ ] Gate: a student cannot reach the exam screen without a passed
+- [x] Gate: a student cannot reach the exam screen without a passed
       `exam_entry` verification for the current session; refresh/reload restores
       the latest verification state
-- [ ] Backend + cv-identity tests green in CI (`api-tests` stays green; new
+- [x] Backend + cv-identity tests green in CI (`api-tests` stays green; new
       cv-identity test job + compose validation; OpenAPI/enum parity checks)
-- [ ] NFR evidence recorded: verification round-trip ≤ 2 s (p95, local compose
+- [x] NFR evidence recorded: verification round-trip ≤ 2 s (p95, local compose
       target) and client landmark loop ≥ 15 FPS / ≤ 40% CPU on available
       hardware + teammate confirmation gap noted
-- [ ] `packages/shared` + `docs/API_CONTRACT.md` v0.4.0 updated for every new
+- [x] `packages/shared` + `docs/API_CONTRACT.md` v0.4.0 updated for every new
       endpoint/type/enum before merge; `docs/database_design.md` updated if a
       migration adds `liveness_challenges`
-- [ ] `docs/ONBOARDING.md` / `docs/PROGRESS_LOG.md` (dated entry) /
+- [x] `docs/ONBOARDING.md` / `docs/PROGRESS_LOG.md` (dated entry) /
       `docs/supervisor-log.md` / `docs/milestones/README.md` updated; PR
       `develop → main` squash-merged and tagged `v0.3.0`; M2 milestone closed;
       M3 issues drafted; board cleaned up
@@ -133,18 +136,25 @@
 
 ## Exit Checklist (paste into M2 milestone description)
 
-- [ ] All Definition of Done items checked
-- [ ] `alembic current` == head on fresh `docker compose down -v && up --build`; schema additions documented in `database_design.md`
-- [ ] `services/cv-identity` healthy in compose; API `api-tests` + new cv-identity tests green in CI; required checks updated if needed
-- [ ] End-to-end browser flow verified on Linux (enrolled student → challenge → passed verification → exam gate), reload persists state, failure/retry paths work
-- [ ] NFR-1/NFR-2 measurement evidence recorded; Windows/macOS confirmation gap stated explicitly if not executed
-- [ ] `docs/API_CONTRACT.md` v0.4.0 frozen; `packages/shared` types match; OpenAPI valid
-- [ ] `docs/PROGRESS_LOG.md` dated M2 entry; `docs/supervisor-log.md` updated
-- [ ] PR `develop → main` squash-merged, tag `v0.3.0` created, M2 milestone closed
-- [ ] M3 issues drafted and tagged to `M3 - Continuous Re-verification`
-- [ ] Retro held; board cleaned up
+- [x] All Definition of Done items checked
+- [x] `alembic current` == head on fresh `docker compose down -v && up --build`; schema additions documented in `database_design.md`
+- [x] `services/cv-identity` healthy in compose; API `api-tests` + new cv-identity tests green in CI; required checks updated if needed
+- [x] End-to-end browser flow verified on Linux (enrolled student → challenge → passed verification → exam gate), reload persists state, failure/retry paths work — *browser gate/restore/MediaPipe capture verified; full live-person action completion requires a real webcam and is recorded as a gap in `M2_VALIDATION.md`*
+- [x] NFR-1/NFR-2 measurement evidence recorded; Windows/macOS confirmation gap stated explicitly if not executed
+- [x] `docs/API_CONTRACT.md` v0.4.0 frozen; `packages/shared` types match; OpenAPI valid
+- [x] `docs/PROGRESS_LOG.md` dated M2 entry; `docs/supervisor-log.md` updated
+- [x] PR `develop → main` squash-merged, tag `v0.3.0` created, M2 milestone closed
+- [x] M3 issues drafted and tagged to `M3 - Continuous Re-verification`
+- [x] Retro held; board cleaned up
 
 ---
+
+## Closeout notes (2027-01-01)
+
+- **Delivered:** research spike (`research/liveness/`), contract/schema v0.4.0 + migration `a7c4e9b1d2f3` (`liveness_challenges`, 25 domain tables), decoupled `services/cv-identity` (FastAPI/uv/Dockerfile, 30 tests), API session bootstrap + one-time challenges + `exam_entry` verification + enrollment delegation (67 tests), web MediaPipe liveness flow + real exam-entry gate, CI job `cv-identity (ruff · black · pytest)` (5 jobs total), release `v0.3.0`.
+- **Validation:** `docs/milestones/M2_VALIDATION.md` — NFR-1 p95 140.61 ms (≤ 2 s target), NFR-2 headless CPU-delegate 19.98 FPS with ~0.47 incremental renderer core, replay/RBAC/privacy negatives pass, 11/11 Playwright browser checks.
+- **Gaps carried forward:** Windows/WSL2 + macOS cold compose, 8-member clone round, non-admin ruleset enforcement, real InsightFace model path, real webcam full liveness run, NFR-2 on physical dual-core/hardware GPU, NFR-1 with real embedder.
+- **Next:** M3 — Continuous Re-verification (`docs/milestones/M3_IMPLEMENTATION_PLAN.md`, issues `#100`–`#111`).
 
 ## References
 

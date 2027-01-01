@@ -3,6 +3,7 @@
 # Validate:   docker compose -f infra/docker-compose.yml config
 # Run:        docker compose -f infra/docker-compose.yml up --build
 #   API   ->  http://localhost:8000/api/v1/health   (or ${API_PORT})
+#   CV    ->  http://localhost:8001/health          (or ${CV_IDENTITY_PORT})
 #   Web   ->  http://localhost:5173/health          (or ${WEB_PORT})
 #   DB    ->  localhost:5432 (or ${POSTGRES_PORT}) — `psql` works from the host too
 # Teardown:   docker compose -f infra/docker-compose.yml down -v
@@ -33,6 +34,24 @@ services:
     networks:
       - app_net
 
+  cv-identity:
+    build: ../services/cv-identity
+    env_file: ./.env
+    # Self-contained service: validates liveness proofs and extracts face
+    # embeddings. Shared FACE_EMBEDDER defaults to "stub" in .env.example so
+    # the stack runs without model weights; production builds may pass
+    # --build-arg UV_EXTRA=ml and set FACE_EMBEDDER=insightface.
+    ports:
+      - "127.0.0.1:${CV_IDENTITY_PORT:-8001}:8001"
+    networks:
+      - app_net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8001/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   api:
     build: ../services/api
     env_file: ./.env
@@ -45,6 +64,8 @@ services:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
       postgres:
+        condition: service_healthy
+      cv-identity:
         condition: service_healthy
     networks:
       - app_net

@@ -1,0 +1,5 @@
+# Liveness research spike dependencies — pinned for Python 3.11/3.12.
+# Research only: never installed in services/api or services/cv-identity images.
+mediapipe==0.10.21
+numpy==1.26.4
+opencv-python-headless==4.10.0.84

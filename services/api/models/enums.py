@@ -78,3 +78,9 @@ class VerificationStatus(str, Enum):
     PASSED = "passed"
     FAILED = "failed"
     NEEDS_REVIEW = "needs_review"
+
+
+class LivenessAction(str, Enum):
+    BLINK_TWICE = "blink_twice"
+    TURN_HEAD_LEFT = "turn_head_left"
+    TURN_HEAD_RIGHT = "turn_head_right"

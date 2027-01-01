@@ -14,13 +14,14 @@ from models.enums import UserRole, VerificationStatus, VerificationType
 from models.face_reference import FaceReference
 from models.identity_verification import IdentityVerification
 from models.student import Student
+from services.cv_identity import EmbeddingResult, get_cv_identity_client
 from services.face_embedding import (
     EmbedderUnavailableError,
+    FaceEmbeddingError,
+    InvalidImageError,
     MultipleFacesDetectedError,
     NoFaceDetectedError,
-    StubFaceEmbedder,
     cosine_similarity,
-    get_face_embedder,
     validate_embedding_vector,
 )
 from tests.conftest import auth_headers
@@ -38,26 +39,38 @@ def make_jpeg(color: tuple[int, int, int]) -> bytes:
     return buffer.getvalue()
 
 
-class MappingEmbedder:
-    """Deterministic test embedder keyed by raw image bytes."""
+class FakeCvIdentityClient:
+    """Deterministic fake for the cv-identity HTTP boundary."""
 
-    model_version = "test-embedder-v1"
-
-    def __init__(self, mapping: dict[bytes, list[float]]):
+    def __init__(self, mapping: dict[bytes, EmbeddingResult | Exception]):
         self.mapping = mapping
+        self.calls: list[dict] = []
 
-    def extract_embedding(self, image_bytes: bytes) -> list[float]:
-        return self.mapping[image_bytes]
+    async def extract_embedding(
+        self, image_bytes: bytes, *, content_type: str = "image/jpeg", filename=""
+    ) -> EmbeddingResult:
+        self.calls.append(
+            {
+                "bytes": image_bytes,
+                "content_type": content_type,
+                "filename": filename,
+            }
+        )
+        result = self.mapping.get(image_bytes)
+        if result is None:
+            return EmbeddingResult(
+                embedding=FakeCvIdentityClient.vector_for(image_bytes),
+                model_version="test-embedder-v1",
+            )
+        if isinstance(result, Exception):
+            raise result
+        return result
 
-
-class RaisingEmbedder:
-    model_version = "raising-embedder-v1"
-
-    def __init__(self, error: Exception):
-        self.error = error
-
-    def extract_embedding(self, image_bytes: bytes) -> list[float]:
-        raise self.error
+    @staticmethod
+    def vector_for(image_bytes: bytes) -> list[float]:
+        # Deterministic non-zero 512-d unit-ish vector for tests.
+        seed = sum(image_bytes) or 1
+        return [float((seed + i) % 7 + 1) for i in range(512)]
 
 
 async def _student_headers(client, user_factory, email="face@example.edu"):
@@ -75,14 +88,14 @@ async def _student_headers(client, user_factory, email="face@example.edu"):
     return student, auth_headers(login.json()["access_token"])
 
 
-def _override_embedder(embedder):
-    app.dependency_overrides[get_face_embedder] = lambda: embedder
+def _override_client(fake):
+    app.dependency_overrides[get_cv_identity_client] = lambda: fake
 
 
 @pytest.fixture(autouse=True)
-def clear_embedder_override():
+def clear_client_override():
     yield
-    app.dependency_overrides.pop(get_face_embedder, None)
+    app.dependency_overrides.pop(get_cv_identity_client, None)
 
 
 async def test_face_enrollment_sequence_thresholds_and_encryption_at_rest(
@@ -98,15 +111,15 @@ async def test_face_enrollment_sequence_thresholds_and_encryption_at_rest(
     vector_b = [0.5, math.sqrt(3) / 2, 0.0] + [0.0] * 509  # cos(A,B) = 0.5
     vector_c = [0.0, 0.0, 1.0] + [0.0] * 509  # cos(B,C) = 0.0
     vector_d = [0.0, 0.0, 0.8, 0.6] + [0.0] * 508  # cos(C,D) = 0.8
-    embedder = MappingEmbedder(
+    fake = FakeCvIdentityClient(
         {
-            image_a: vector_a,
-            image_b: vector_b,
-            image_c: vector_c,
-            image_d: vector_d,
+            image_a: EmbeddingResult(vector_a, "test-embedder-v1"),
+            image_b: EmbeddingResult(vector_b, "test-embedder-v1"),
+            image_c: EmbeddingResult(vector_c, "test-embedder-v1"),
+            image_d: EmbeddingResult(vector_d, "test-embedder-v1"),
         }
     )
-    _override_embedder(embedder)
+    _override_client(fake)
 
     # First enrollment: active reference, passed, confidence is null (no baseline).
     first = await client.post(
@@ -119,6 +132,9 @@ async def test_face_enrollment_sequence_thresholds_and_encryption_at_rest(
     assert first_body["student_user_id"] == str(student.id)
     assert first_body["model_version"] == "test-embedder-v1"
     assert first_body["is_active"] is True
+    # cv-identity is the single embedding boundary: raw bytes + content type forwarded.
+    assert fake.calls[-1]["content_type"] == "image/png"
+    assert fake.calls[-1]["bytes"] == image_a
     verification = first_body["verification"]
     assert verification["verification_type"] == "enrollment"
     assert verification["status"] == "passed"
@@ -148,7 +164,6 @@ async def test_face_enrollment_sequence_thresholds_and_encryption_at_rest(
     stored = references[0]
     assert stored.is_active is True
     assert stored.embedding_encrypted != image_a
-    # The stored blob is Fernet-encrypted; decryption recovers the live embedding.
     assert image_a not in stored.embedding_encrypted
     decrypted = decrypt_embedding(stored.embedding_encrypted)
     assert len(decrypted) == 512
@@ -159,7 +174,6 @@ async def test_face_enrollment_sequence_thresholds_and_encryption_at_rest(
         stored.embedding_encrypted
     )
 
-    # Enrollments database stores no raw image table/column; audit metadata only.
     verifications = (
         (await db_session.execute(select(IdentityVerification))).scalars().all()
     )
@@ -248,13 +262,20 @@ async def test_face_enrollment_sequence_thresholds_and_encryption_at_rest(
     assert all(row.face_reference_id is not None for row in verification_rows)
 
 
-async def test_face_enrollment_accepts_jpeg_and_stub_embedder(
-    client, user_factory, monkeypatch
+async def test_face_enrollment_accepts_jpeg_and_stub_model_version(
+    client, user_factory
 ):
     _, headers = await _student_headers(client, user_factory)
-    monkeypatch.setattr(settings, "FACE_EMBEDDER", "stub")
     png = make_png((5, 5, 5))
     jpeg = make_jpeg((6, 6, 6))
+    vector = [1.0] + [0.0] * 511
+    fake = FakeCvIdentityClient(
+        {
+            png: EmbeddingResult(vector, "stub-deterministic-v1"),
+            jpeg: EmbeddingResult(vector, "stub-deterministic-v1"),
+        }
+    )
+    _override_client(fake)
 
     first = await client.post(
         "/api/v1/enrollment/face-reference",
@@ -264,7 +285,7 @@ async def test_face_enrollment_accepts_jpeg_and_stub_embedder(
     assert first.status_code == 201, first.text
     assert first.json()["model_version"] == "stub-deterministic-v1"
 
-    # Stub is deterministic; the same image as the active reference passes with 1.0.
+    # Same deterministic vector as active reference passes with 1.0.
     repeat = await client.post(
         "/api/v1/enrollment/face-reference",
         files={"file": ("face.png", png, "image/png")},
@@ -280,7 +301,7 @@ async def test_face_enrollment_accepts_jpeg_and_stub_embedder(
         headers=headers,
     )
     assert jpeg_response.status_code == 201, jpeg_response.text
-    assert StubFaceEmbedder().extract_embedding(jpeg) is not None
+    assert fake.calls[-1]["content_type"] == "image/jpeg"
 
 
 async def test_face_enrollment_rejects_unauthorized_wrong_role_and_missing_profile(
@@ -302,7 +323,7 @@ async def test_face_enrollment_rejects_unauthorized_wrong_role_and_missing_profi
         json={"identifier": "noprofile@example.edu", "password": "Password123!"},
     )
     np_headers = auth_headers(np_login.json()["access_token"])
-    _override_embedder(StubFaceEmbedder())
+    _override_client(FakeCvIdentityClient({}))
     png = make_png((1, 2, 3))
 
     assert (
@@ -334,7 +355,8 @@ async def test_face_enrollment_validates_content_type_size_and_image_bytes(
     client, user_factory, monkeypatch
 ):
     _, headers = await _student_headers(client, user_factory)
-    _override_embedder(StubFaceEmbedder())
+    fake = FakeCvIdentityClient({})
+    _override_client(fake)
 
     wrong_type = await client.post(
         "/api/v1/enrollment/face-reference",
@@ -356,6 +378,8 @@ async def test_face_enrollment_validates_content_type_size_and_image_bytes(
         headers=headers,
     )
     assert empty.status_code == 400
+    # Rejected locally before any cv-identity call.
+    assert fake.calls == []
 
     monkeypatch.setattr(settings, "FACE_MAX_UPLOAD_BYTES", 1024)
     oversized = await client.post(
@@ -365,6 +389,7 @@ async def test_face_enrollment_validates_content_type_size_and_image_bytes(
     )
     assert oversized.status_code == 413
     assert "maximum upload size" in oversized.json()["detail"]
+    assert fake.calls == []
 
 
 @pytest.mark.parametrize(
@@ -377,24 +402,48 @@ async def test_face_enrollment_validates_content_type_size_and_image_bytes(
             ),
             422,
         ),
-        (EmbedderUnavailableError("Embedder not installed"), 503),
+        (EmbedderUnavailableError("Face verification service unavailable"), 503),
+        (FaceEmbeddingError("cv-identity rejected request"), 422),
+        (InvalidImageError("cv-identity could not decode image"), 400),
         (ValueError("bad vector"), 500),
     ],
 )
-async def test_face_enrollment_maps_embedder_errors(
+async def test_face_enrollment_maps_cv_identity_errors(
     client, user_factory, error, expected_status
 ):
     _, headers = await _student_headers(client, user_factory)
-    _override_embedder(RaisingEmbedder(error))
+    png = make_png((9, 9, 9))
+    _override_client(FakeCvIdentityClient({png: error}))
     response = await client.post(
         "/api/v1/enrollment/face-reference",
-        files={"file": ("face.png", make_png((9, 9, 9)), "image/png")},
+        files={"file": ("face.png", png, "image/png")},
         headers=headers,
     )
     assert response.status_code == expected_status
     if expected_status == 500:
         # Internal vector details are never echoed to the client.
         assert "bad vector" not in response.text
+
+
+async def test_face_enrollment_cv_identity_unavailable_leaves_db_untouched(
+    client, user_factory, db_session
+):
+    _, headers = await _student_headers(client, user_factory)
+    png = make_png((11, 22, 33))
+    _override_client(
+        FakeCvIdentityClient({png: EmbedderUnavailableError("cv-identity timed out")})
+    )
+    response = await client.post(
+        "/api/v1/enrollment/face-reference",
+        files={"file": ("face.png", png, "image/png")},
+        headers=headers,
+    )
+    assert response.status_code == 503
+    assert await db_session.scalar(select(func.count()).select_from(FaceReference)) == 0
+    assert (
+        await db_session.scalar(select(func.count()).select_from(IdentityVerification))
+        == 0
+    )
 
 
 def test_embedding_vector_and_similarity_helpers():

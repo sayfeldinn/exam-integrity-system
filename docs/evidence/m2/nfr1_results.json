@@ -1,0 +1,10 @@
+{
+  "iterations": 30,
+  "verify_min_ms": 108.18,
+  "verify_median_ms": 120.83,
+  "verify_p95_ms": 140.61,
+  "verify_max_ms": 141.86,
+  "challenge_median_ms": 8.93,
+  "challenge_p95_ms": 12.27,
+  "environment": "local docker compose (Linux, cv-identity stub embedder, Postgres 16), 2027-01-01"
+}

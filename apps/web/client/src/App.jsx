@@ -15,6 +15,7 @@ import Login from './pages/student/Login.jsx';
 import Verify from './pages/student/Verify.jsx';
 import Permissions from './pages/student/Permissions.jsx';
 import SystemCheck from './pages/student/SystemCheck.jsx';
+import Liveness from './pages/student/Liveness.jsx';
 import Exam from './pages/student/Exam.jsx';
 import ProctorLayout from './pages/proctor/ProctorLayout.jsx';
 import Dashboard from './pages/proctor/Dashboard.jsx';
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="/student/verify" element={studentPage(<Verify />)} />
         <Route path="/student/permissions" element={studentPage(<Permissions />)} />
         <Route path="/student/system-check" element={studentPage(<SystemCheck />)} />
+        <Route path="/student/liveness" element={studentPage(<Liveness />)} />
         <Route path="/student/exam" element={studentPage(<Exam />)} />
 
         <Route
