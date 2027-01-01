@@ -103,10 +103,10 @@ export default function SystemCheck() {
             <button
               className="btn btn-blue big-btn"
               disabled={!done}
-              onClick={() => navigate('/student/exam')}
+              onClick={() => navigate('/student/liveness')}
             >
               {done ? (
-                'Start Exam'
+                'Continue to Identity Check'
               ) : (
                 <>
                   <Loader2 size={16} className="spin" style={{ color: '#fff' }} /> Running system

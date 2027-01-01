@@ -8,7 +8,8 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 // the editor; adding a TS-aware eslint parser here is deferred until the app
 // itself migrates to TypeScript.
 export default [
-  { ignores: ['dist'] },
+  // public/ contains vendored third-party MediaPipe runtime assets (not app code).
+  { ignores: ['dist', 'public'] },
   {
     files: ['**/*.{js,jsx}'],
     languageOptions: {

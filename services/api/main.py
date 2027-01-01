@@ -9,13 +9,15 @@ from sqlalchemy import text
 
 from core.config import settings
 from core.database import engine
-from routers import auth, courses, enrollment, exams, students
+from routers import auth, courses, enrollment, exams, liveness, students
 from schemas.health import HealthResponse
+from services.cv_identity import close_cv_identity_client
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     yield
+    await close_cv_identity_client()
     await engine.dispose()
 
 
@@ -60,4 +62,5 @@ app.include_router(auth.router, prefix=api_prefix)
 app.include_router(students.router, prefix=api_prefix)
 app.include_router(courses.router, prefix=api_prefix)
 app.include_router(exams.router, prefix=api_prefix)
+app.include_router(liveness.router, prefix=api_prefix)
 app.include_router(enrollment.router, prefix=api_prefix)

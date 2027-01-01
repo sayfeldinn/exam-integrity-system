@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     # --- Identity ---
     PROJECT_NAME: str = "Exam Integrity System API"
-    API_VERSION: str = "0.3.0"
+    API_VERSION: str = "0.4.0"
 
     # --- Postgres -------------------------------------------------------
     # Individual vars (used by docker-compose / Alembic in M0-18).
@@ -47,12 +47,21 @@ class Settings(BaseSettings):
     # Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     FACE_EMBEDDING_KEY: str
     FACE_MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
-    # Embedder implementation: "insightface" (production/lazy optional deps) or
-    # "stub" (deterministic, local UI/dev only — does not detect faces).
-    FACE_EMBEDDER: str = "insightface"
     # Cosine similarity thresholds for comparing a new capture with the active reference.
     FACE_MATCH_PASS_THRESHOLD: float = 0.60
     FACE_MATCH_REVIEW_THRESHOLD: float = 0.45
+
+    # --- Decoupled cv-identity service (M2) ------------------------------
+    # Internal HTTP base URL; the API never imports InsightFace/MediaPipe and
+    # does not call cv-identity during startup. Local compose overrides to
+    # http://cv-identity:8001 via infra/.env.
+    CV_IDENTITY_URL: str = "http://localhost:8001"
+    CV_IDENTITY_TIMEOUT_SECONDS: float = 10.0
+
+    # --- Liveness challenges (M2) ----------------------------------------
+    LIVENESS_CHALLENGE_TTL_SECONDS: int = 120
+    # Number of randomized actions drawn without replacement per challenge.
+    LIVENESS_ACTION_COUNT: int = 2
 
     # --- CORS -----------------------------------------------------------
     # Comma-separated origins, e.g. "http://localhost:5173,https://staging.example.com"
@@ -74,13 +83,28 @@ class Settings(BaseSettings):
             ) from exc
         return value
 
-    @field_validator("FACE_EMBEDDER")
+    @field_validator("LIVENESS_CHALLENGE_TTL_SECONDS")
     @classmethod
-    def validate_face_embedder(cls, value: str) -> str:
-        normalized = value.strip().lower()
-        if normalized not in {"insightface", "stub"}:
-            raise ValueError("FACE_EMBEDDER must be 'insightface' or 'stub'")
-        return normalized
+    def validate_liveness_ttl(cls, value: int) -> int:
+        if value < 10 or value > 900:
+            raise ValueError(
+                "LIVENESS_CHALLENGE_TTL_SECONDS must be between 10 and 900 seconds"
+            )
+        return value
+
+    @field_validator("LIVENESS_ACTION_COUNT")
+    @classmethod
+    def validate_liveness_action_count(cls, value: int) -> int:
+        if value < 1 or value > 3:
+            raise ValueError("LIVENESS_ACTION_COUNT must be between 1 and 3")
+        return value
+
+    @field_validator("CV_IDENTITY_TIMEOUT_SECONDS")
+    @classmethod
+    def validate_cv_timeout(cls, value: float) -> float:
+        if value <= 0 or value > 120:
+            raise ValueError("CV_IDENTITY_TIMEOUT_SECONDS must be between 0 and 120")
+        return value
 
     @property
     def cors_origins_list(self) -> list[str]:

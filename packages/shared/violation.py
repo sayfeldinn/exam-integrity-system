@@ -88,6 +88,12 @@ class VerificationStatus(str, Enum):
     NEEDS_REVIEW = "needs_review"
 
 
+class LivenessAction(str, Enum):
+    BLINK_TWICE = "blink_twice"
+    TURN_HEAD_LEFT = "turn_head_left"
+    TURN_HEAD_RIGHT = "turn_head_right"
+
+
 VIOLATION_TYPE_LABELS: dict[ViolationType, str] = {
     ViolationType.PHONE: "Phone detected",
     ViolationType.PERSON: "Unauthorized person",

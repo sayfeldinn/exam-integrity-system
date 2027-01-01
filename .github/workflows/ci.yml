@@ -1,6 +1,7 @@
-# M0-29 + M1-11: CI gate — api checks (ruff/black/compile + contract checks) +
-# pytest against Postgres + web lint/build. Branch-protection ruleset requires
-# these checks (validated by M0-32/#19 and updated in M1-11/M1-12).
+# M0-29 + M1-11 + M2-10: CI gate — api checks (ruff/black/compile + contract
+# checks) + api pytest against Postgres + cv-identity checks/pytest + compose
+# validation + web lint/build. Branch-protection ruleset requires these checks
+# (updated in M1-11/M1-12 and M2-10).
 name: CI
 
 on:
@@ -87,6 +88,37 @@ jobs:
         run: uv sync --frozen
 
       - name: Run pytest (ephemeral test DB + alembic migrations)
+        run: uv run pytest -q
+
+  cv-identity:
+    name: cv-identity (ruff · black · pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/cv-identity
+    env:
+      FACE_EMBEDDER: stub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11.8"
+          enable-cache: true
+
+      - name: Install deps (frozen lockfile, dev group)
+        run: uv sync --frozen
+
+      - name: Ruff
+        run: uv run ruff check .
+
+      - name: Black
+        run: uv run black --check .
+
+      - name: Compile check
+        run: uv run python -m compileall -q .
+
+      - name: Pytest (stub embedder, no model/network)
         run: uv run pytest -q
 
   compose:

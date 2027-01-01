@@ -15,9 +15,9 @@ from models.face_reference import FaceReference
 from models.violation import Violation
 
 
-async def test_migration_head_and_24_domain_tables(db_session):
+async def test_migration_head_and_domain_table_count(db_session):
     head = await db_session.scalar(text("SELECT version_num FROM alembic_version"))
-    assert head == "f3a1b2c4d5e6"
+    assert head == "a7c4e9b1d2f3"
     tables = (
         (
             await db_session.execute(
@@ -31,8 +31,13 @@ async def test_migration_head_and_24_domain_tables(db_session):
         .scalars()
         .all()
     )
-    assert len(tables) == 24
-    assert {"face_references", "identity_verifications", "audit_logs"} <= set(tables)
+    assert len(tables) == 25
+    assert {
+        "face_references",
+        "identity_verifications",
+        "liveness_challenges",
+        "audit_logs",
+    } <= set(tables)
 
 
 async def test_m1_indexes_and_check_constraints_exist(db_session):

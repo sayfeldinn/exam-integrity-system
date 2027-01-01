@@ -11,8 +11,8 @@
 |---|---|---|---|---|
 | M0 | [`M0_IMPLEMENTATION_PLAN.md`](./M0_IMPLEMENTATION_PLAN.md) | Week 1–2 | Skeleton, `services/api` + `apps/web` scaffolded, Ruleset, `docker compose up` on 2 OSes | **COMPLETE** — released `v0.1.0` (2026-12-30); all 21 issues closed; evidence in `PROGRESS_LOG.md` / `supervisor-log.md` |
 | M1 | [`M1_IMPLEMENTATION_PLAN.md`](./M1_IMPLEMENTATION_PLAN.md) | Week 3–4 | Auth/JWT + RBAC, identity tables, courses/exams/enrollment APIs, face enrollment flow | **COMPLETE** — released `v0.2.0` (2026-12-31); all 12 issues (`#69`–`#80`) closed; evidence in `PROGRESS_LOG.md` / `supervisor-log.md` |
-| M2 | [`M2_IMPLEMENTATION_PLAN.md`](./M2_IMPLEMENTATION_PLAN.md) | Week 5–6 | Live face verification end-to-end (liveness challenge → cv-identity service → API → web gate) | **Ready to start** — 12 issues drafted (`#85`–`#96`), tagged `M2 - Liveness Detection` |
-| M3 | `M3_IMPLEMENTATION_PLAN.md` | Week 7–8 | Periodic identity re-checks during an active session | Planned |
+| M2 | [`M2_IMPLEMENTATION_PLAN.md`](./M2_IMPLEMENTATION_PLAN.md) | Week 5–6 | Live face verification end-to-end (liveness challenge → cv-identity service → API → web gate) | **COMPLETE** — released `v0.3.0` (2027-01-01); all 12 issues (`#85`–`#96`) closed; validation evidence in [`M2_VALIDATION.md`](./M2_VALIDATION.md) and `PROGRESS_LOG.md` / `supervisor-log.md` |
+| M3 | [`M3_IMPLEMENTATION_PLAN.md`](./M3_IMPLEMENTATION_PLAN.md) | Week 7–8 | Periodic identity re-checks & presence monitoring during an active exam session | **Ready to start** — 12 issues drafted (`#100`–`#111`), tagged `M3 - Continuous Re-verification` |
 | M4 | `M4_IMPLEMENTATION_PLAN.md` | Week 9–10 | Risk signal fusion (head pose, face loss, etc.) feeding a basic risk score | Planned |
 | M5 | `M5_IMPLEMENTATION_PLAN.md` | Week 11–12 | Working dashboard: live sessions, alerts, risk scores | Planned |
 | M6 | `M6_IMPLEMENTATION_PLAN.md` | Week 13+ | End-to-end testing, demo rehearsal, report/slides finalized | Planned |
@@ -23,7 +23,7 @@ Timeline assumes ~12–14 week runway (`docs/PROJECT_CONTEXT.md:222-235`); `M0` 
 
 - **New joiner:** read `docs/STARTING_PLAN.md` (10 min), then the active `M*` plan in this folder.
 - **sayfeldinn/PM:** each `M*` defines Definition of Done, Phases `ID | Task | Depends on | Est. | Owner`, risks, and Exit Checklist (copy-pasteable into Milestone description). Turn each row into a GitHub Issue tagged `Area` + `Milestone`.
-- **Process:** `M0-34` (`M0:182`) drafted M1 issues; `M1-12` (`#80`) closed M1 and froze `docs/API_CONTRACT.md` v0.3.0; `M2-12` (`#96`) will close M2 and freeze v0.4.0. Update this index when a milestone closes.
+- **Process:** `M0-34` (`M0:182`) drafted M1 issues; `M1-12` (`#80`) closed M1 and froze `docs/API_CONTRACT.md` v0.3.0; `M2-12` (`#96`) closed M2 and froze v0.4.0; `M3-12` (`#111`) will close M3 and freeze v0.5.0. Update this index when a milestone closes.
 - **Board:** GitHub Projects V2 `exam-integrity-system Board` — https://github.com/users/sayfeldinn/projects/4 (linked to the repo, columns Backlog / This Sprint / In Progress / In Review (PR open) / Done; WIP limits in project description). Snapshot: [`BOARD.md`](./BOARD.md).
 
 ## Conventions
@@ -32,7 +32,7 @@ Timeline assumes ~12–14 week runway (`docs/PROJECT_CONTEXT.md:222-235`); `M0` 
 - Branch naming: `<type>/<member-name>/<short-description>` per `CONTRIBUTING.md` (`feat/ fix/ docs/ refactor/ test/ chore/`)
 - Flow: feature PRs target `develop`; releases promote `develop → main` via PR (squash-merge) + tag
 - Rulesets: `Settings → Rules → Rulesets` — `Protect main` (PR + 1 approval + required checks + up-to-date + conversation resolution, squash only, Admin bypass per-PR only) and `Protect release tags` (`refs/tags/v*`, Admin only). Both active.
-- Tagging: all tags use `v{MAJOR}.{MINOR}.{PATCH}` — `v0.0.x` internal checkpoints, `v0.1.0` M0 (released 2026-12-30), `v0.2.0` M1 (released 2026-12-31), `v0.3.0` M2, … `v1.0.0` M6 defense. Historical tags: `v0.0.0`, `v0.0.1`, `v0.0.2`.
+- Tagging: all tags use `v{MAJOR}.{MINOR}.{PATCH}` — `v0.0.x` internal checkpoints, `v0.1.0` M0 (released 2026-12-30), `v0.2.0` M1 (released 2026-12-31), `v0.3.0` M2 (released 2027-01-01), `v0.4.0` M3, … `v1.0.0` M6 defense. Historical tags: `v0.0.0`, `v0.0.1`, `v0.0.2`.
 - Durable docs stay flat in `docs/` (`ARCHITECTURE.md`, `API_CONTRACT.md`, `ONBOARDING.md`); per-milestone execution lives here.
 
 ## References
