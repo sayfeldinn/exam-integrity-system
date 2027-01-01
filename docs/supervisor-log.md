@@ -5,6 +5,31 @@
 
 ---
 
+## M2 — Liveness Detection — COMPLETE (2027-01-01, released `v0.3.0`)
+
+**Status:** M2 is **complete**. All 12 M2 tasks (`#85`–`#96`) are implemented, verified, and closed; M2 milestone closed 12/12. M3 — Continuous Re-verification is planned in `docs/milestones/M3_IMPLEMENTATION_PLAN.md` with issues `#100`–`#111` tagged to the M3 milestone and on the board Backlog.
+
+**Delivered:**
+- **Research:** `research/liveness/` MediaPipe Face Landmarker blink (EAR pair) + head-turn (normalized yaw) thresholds/durations, challenge ordering/timing, failure cases, FPS/CPU method, pinned requirements; documented client-proof spoofing limitation.
+- **Schema/contract:** migration `a7c4e9b1d2f3` adds `liveness_challenges` with BR-17 invariants (owner/session binding, one-time consume, TTL, latest-unconsumed partial unique index); 25 domain tables + `alembic_version` (26), 13 migrations, head `a7c4e9b1d2f3`; `docs/API_CONTRACT.md` v0.4.0 (30 paths, 13 enums), `docs/database_design.md` rev 4, `packages/shared/types/liveness.ts` + parity checks.
+- **cv-identity service:** decoupled FastAPI + uv + Dockerfile + compose service (port 8001, healthcheck, CI job); `/health`, `/api/v1/embedding`, `/api/v1/liveness/verify`; lazy optional InsightFace `buffalo_l` (`insightface-buffalo_l-v1`) or deterministic stub (`stub-deterministic-v1`) for local/CI; proof/action timing + single-face validation; 30 tests; images/embeddings never persisted/logged.
+- **API:** async `httpx` cv-identity client; session bootstrap (`POST /exams/{id}/sessions`); one-time randomized liveness challenges (`POST /sessions/{id}/liveness-challenges`, TTL/action-count validated); exam-entry verification (`POST|GET /sessions/{id}/identity-verification`) with ownership/challenge locking, active face reference requirement, cv-identity verify delegation, cosine 0.60/0.45 thresholds, atomic challenge consumption + verification + audit, explicit 400/403/404/409/410/415/422/503 semantics (503 leaves challenge unconsumed); enrollment embedding delegated to cv-identity; 67 API tests.
+- **Web:** vendored MediaPipe Face Landmarker wasm/model (exact `@mediapipe/tasks-vision@1.5.0`, no CDN, provenance/SHA-256 in `apps/web/README.md`); `src/liveness/{engine.js,mediapipe.js}`; `/student/liveness` flow (student-only exam picker, session bootstrap, restore, 10 s action timeout, 25 FPS throttle, server clock alignment, proof + final JPEG submit, result/error/cancel cleanup); server-authoritative `/student/exam` `ExamGate` keyed by session id with reload restore; lint/prettier/build pass.
+- **Validation (`docs/milestones/M2_VALIDATION.md`, raw JSON `docs/evidence/m2/`):** NFR-1 p95 **140.61 ms** (30 iters, ≤ 2 s target; stub); NFR-2 **19.98 detect FPS** headless CPU-delegate with fake 640×480 Y4M and ~0.47 incremental renderer core (~23% of dual-core budget, excluding SwiftShader GPU process; headed software GL 9.81 FPS); negative/security sweep (replay/superseded/expired/foreign/no-reference/cv-down-retry/invalid media); privacy scan (no image/frame/embedding columns, 33 verifications = 33 audits, logs clean); Playwright browser suite 11/11 checks pass with zero console errors.
+- **Release/process:** feature PR `#112` merged to `develop` (`aaf8b6425b185f53d7a8d80e7acfa9a7d7e15cc6`), PR CI run `53146678337` 5/5 green (new job `cv-identity (ruff · black · pytest)` added to `Protect main` required checks), `develop` push run `53146864301` green; closeout docs PR and release PR `develop → main` squash-merged, annotated tag `v0.3.0` pushed; M2 milestone closed; M3 plan + issues `#100`–`#111` created.
+
+**Carried into M3 / explicit gaps:**
+- Full live-webcam blink/head-turn completion through the browser UI; headless fake Y4M covered load/detection/capture/gate/cancel only (engine state machine + full API submit covered separately).
+- Real InsightFace model path/weights and real-model NFR-1 latency not exercised (stub used locally/CI); build with `--build-arg UV_EXTRA=ml` and validate before production.
+- NFR-2 not confirmed on physical dual-core laptop/hardware GPU; SwiftShader software GL overhead dominates headless GPU-process CPU.
+- Windows/WSL2 + macOS cold compose, 8-member clone round, non-admin ruleset enforcement (carried from M0/M1).
+- Client-side liveness proof spoofing by a modified client remains a documented residual risk; passive/deepfake liveness is future hardening.
+- Open supervisor decisions in `docs/database_design.md` §11 (risk weights, band thresholds, recording scope, exam-code scope) still needed before M4 risk/recording work.
+
+**Next milestone (M3 — Continuous Re-verification, Weeks 7–8):** exam session start/submit lifecycle gated on passed `exam_entry` verification, periodic identity re-verification via cv-identity embeddings with cooldown, face-presence/dropout event ingestion into `ai_events`, web in-exam presence monitor + periodic re-verification prompts, contract v0.5.0 (add `periodic` verification type), tests/CI, NFR/privacy validation, release `v0.4.0`.
+
+---
+
 ## M1 — Enrollment — COMPLETE (2026-12-31, released `v0.2.0`)
 
 **Status:** M1 is **complete**. All 12 M1 tasks (`#69`–`#80`) are implemented, verified, and closed; M1 milestone closed. M2 — Liveness Detection is planned in `docs/milestones/M2_IMPLEMENTATION_PLAN.md` with issues `#85`–`#96` tagged to the M2 milestone.
