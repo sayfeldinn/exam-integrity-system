@@ -1,7 +1,7 @@
-# Board — exam-integrity-system (M1 closed, M2 ready)
+# Board — exam-integrity-system (M2 closed, M3 ready)
 
-> Static snapshot of the GitHub Projects V2 board (updated at M1 close,
-> 2026-12-31). Live board: https://github.com/users/sayfeldinn/projects/4
+> Static snapshot of the GitHub Projects V2 board (updated at M2 close,
+> 2027-01-01). Live board: https://github.com/users/sayfeldinn/projects/4
 > (linked to `sayfeldinn/exam-integrity-system`). GitHub Milestones + Issues are the
 > source of truth; this file mirrors the state for offline review.
 
@@ -13,38 +13,23 @@
 |---|---|---|
 | `M0 - Repo and Scaffolding` | **Closed** (2026-12-30, release `v0.1.0`) | `#1`–`#21` all closed (21/21) |
 | `M1 - Enrollment` | **Closed** (2026-12-31, release `v0.2.0`) | `#69`–`#80` all closed (12/12) |
-| `M2 - Liveness Detection` | **Open** — ready to start | `#85`–`#96` (12 issues, Backlog) |
-| M3–M6 | Open, empty | Drafted at each milestone close |
+| `M2 - Liveness Detection` | **Closed** (2027-01-01, release `v0.3.0`) | `#85`–`#96` all closed (12/12) |
+| `M3 - Continuous Re-verification` | **Open** — ready to start | `#100`–`#111` (12 issues, Backlog) |
+| M4–M6 | Open, empty | Drafted at each milestone close |
 
-### M1 evidence summary
+### M2 evidence summary
 
-- Schema: 24 models / 12 migrations, head `f3a1b2c4d5e6`; 24 domain tables + `alembic_version` (25).
-- Feature PR `#84` merged to `develop` (`5332226`), CI run `52968759474` 4/4 green (`api`, `api-tests (pytest)`, `compose config validates`, `web`); `develop` push run `52968940167` green.
-- Local Linux verification: cold compose, health/redirect, seed demo accounts, auth/refresh rotation/logout/RBAC negatives, course→exam→publish→proctor→roster API flow, encrypted face enrollment with stub, headless Chromium face-capture UI; backend 35 pytest passing, frontend lint/prettier/build.
-- Contract/docs: `docs/API_CONTRACT.md` v0.3.0; `packages/shared` types + enum parity (12 enums) + OpenAPI export valid; `PROGRESS_LOG.md` / `supervisor-log.md` M1 entries.
-- Release: PR `develop → main` squash-merged and annotated tag `v0.2.0` created; M1 milestone closed; M2 plan and issues created.
-- Carried to M2: Windows/macOS cold compose + 8-member clone round + non-admin ruleset test (teammate-dependent); real InsightFace embedding path (local/CI used deterministic stub).
+- Schema: 25 models / 13 migrations, head `a7c4e9b1d2f3`; 25 domain tables + `alembic_version` (26); 13 shared enums; 30 OpenAPI paths.
+- Feature PR `#112` merged to `develop` (`aaf8b6425b185f53d7a8d80e7acfa9a7d7e15cc6`), CI run `53146678337` 5/5 green (`api`, `api-tests (pytest)`, `cv-identity (ruff · black · pytest)`, `compose config validates`, `web`); `develop` push run `53146864301` green.
+- New decoupled `services/cv-identity` (port 8001, compose service + healthcheck, CI job); `/api/v1/embedding` + `/api/v1/liveness/verify`, optional InsightFace `buffalo_l` or deterministic stub.
+- APIs: session bootstrap, one-time randomized liveness challenges, `exam_entry` verification orchestration with atomic challenge consumption + audit, enrollment embedding delegation; 67 API tests + 30 cv-identity tests passing; live negative/security/privacy sweep clean.
+- Web: vendored MediaPipe Face Landmarker assets (no CDN, checksums in `apps/web/README.md`), `/student/liveness` flow, server-authoritative `/student/exam` gate; lint/prettier/build pass; Playwright browser suite 11/11 checks pass.
+- Validation (`docs/milestones/M2_VALIDATION.md`, raw JSON `docs/evidence/m2/`): NFR-1 p95 140.61 ms (≤ 2 s target, stub); NFR-2 19.98 detect FPS headless CPU delegate, ~0.47 incremental renderer core (~23% dual-core budget) excluding SwiftShader GPU-process overhead; headed software-GL 9.81 FPS.
+- Contract/docs: `docs/API_CONTRACT.md` v0.4.0; `docs/database_design.md` rev 4 (BR-17/R33); `PROGRESS_LOG.md` / `supervisor-log.md` M2 entries; M2 plan checked; M3 plan drafted.
+- Release: PR `develop → main` squash-merged and annotated tag `v0.3.0` created; M2 milestone closed; M3 issues `#100`–`#111` created.
+- Carried to M3: real webcam full liveness completion (fake Y4M only), real InsightFace model path + real-model NFR-1 latency, NFR-2 on physical dual-core/hardware GPU, Windows/macOS cold compose + 8-member clone round + non-admin ruleset test (teammate-dependent), client-proof spoofing residual risk.
 
-## M1 — Enrollment issues (`#69`–`#80`) — all Done/closed
-
-| # | ID | Issue | Area | Owner (suggested) | Depends |
-|---|---|---|---|---|---|
-| 69 | M1-01 | Identity tables + constraint migrations (`face_references`, `identity_verifications`, BR-10/11/14/15) | `area:api` | Moatasem + Refaat | — |
-| 70 | M1-02 | Auth core: JWT login, rotating refresh tokens | `area:api` | Hana + Rodaina | M0-29 |
-| 71 | M1-03 | Auth dependencies, RBAC helpers + forced password change | `area:api` | Hana + Rodaina | M1-02 |
-| 72 | M1-04 | Account provisioning script (seed/CSV import) | `area:api` | Moatasem + Refaat | M1-02 |
-| 73 | M1-05 | Contract-first Pydantic schemas + shared types + API_CONTRACT v0.3.0 | `area:api` | Hana + Rodaina + sayfeldinn | M1-02, M1-03 |
-| 74 | M1-06 | Courses & exams management API | `area:api` | Refaat + Moatasem | M1-03, M1-05 |
-| 75 | M1-07 | Student enrollment + roster APIs | `area:api` | Hana + Rodaina | M1-06 |
-| 76 | M1-08 | Web auth flow: login, refresh, protected routes | `area:web` | Adel + Huda | M1-02, M1-05 |
-| 77 | M1-09 | Student face enrollment capture UI | `area:web` | Adel + Huda | M1-08 |
-| 78 | M1-10 | Face embedding enrollment pipeline + endpoint | `area:cv-identity` | Jana + Seif + Moatasem | M1-01, M1-05, M1-07 |
-| 79 | M1-11 | Backend pytest suite + CI test job | `area:infra` | Ahmed + Hana | M1-02..M1-07, M1-10 |
-| 80 | M1-12 | M1 closeout: docs, contract freeze, v0.2.0 release | `area:api` | sayfeldinn | M1-01..M1-11 |
-
-Full plan: [`M1_IMPLEMENTATION_PLAN.md`](./M1_IMPLEMENTATION_PLAN.md).
-
-## M2 — Liveness Detection issues (`#85`–`#96`) — Backlog
+## M2 — Liveness Detection issues (`#85`–`#96`) — all Done/closed
 
 | # | ID | Issue | Area | Owner (suggested) | Depends |
 |---|---|---|---|---|---|
@@ -61,11 +46,30 @@ Full plan: [`M1_IMPLEMENTATION_PLAN.md`](./M1_IMPLEMENTATION_PLAN.md).
 | 95 | M2-11 | M2 performance & security validation (NFR-1/NFR-2, replay negatives) | `area:api` | Seif + Jana + Ahmed | M2-06, M2-08, M2-09 |
 | 96 | M2-12 | M2 closeout — docs, contract v0.4.0 freeze, v0.3.0 release | `area:api` | sayfeldinn | M2-01..M2-11 |
 
-Full plan: [`M2_IMPLEMENTATION_PLAN.md`](./M2_IMPLEMENTATION_PLAN.md).
+Full plan: [`M2_IMPLEMENTATION_PLAN.md`](./M2_IMPLEMENTATION_PLAN.md). Validation: [`M2_VALIDATION.md`](./M2_VALIDATION.md).
+
+## M3 — Continuous Re-verification issues (`#100`–`#111`) — Backlog
+
+| # | ID | Issue | Area | Owner (suggested) | Depends |
+|---|---|---|---|---|---|
+| 100 | M3-01 | Continuous re-verification & face-presence research spike | `area:cv-identity` | Jana + Seif | — |
+| 101 | M3-02 | Schema + contract v0.5.0 for session lifecycle, periodic re-verification & presence events | `area:api` | Hana + Rodaina + sayfeldinn | M3-01 |
+| 102 | M3-03 | API exam session lifecycle — start & submit endpoints | `area:api` | Hana + Rodaina | M3-02 |
+| 103 | M3-04 | API periodic identity re-verification orchestration | `area:api` | Moatasem + Refaat | M3-02, M3-03 |
+| 104 | M3-05 | API face-presence & dropout event ingestion | `area:api` | Moatasem + Refaat | M3-02, M3-03 |
+| 105 | M3-06 | cv-identity embedding-path readiness for periodic re-checks | `area:cv-identity` | Jana + Seif | M2-04 |
+| 106 | M3-07 | Web active-exam face-presence monitor | `area:web` | Adel + Huda | M3-02, M3-05 |
+| 107 | M3-08 | Web periodic re-verification prompt & submission flow | `area:web` | Adel + Huda | M3-04, M3-07 |
+| 108 | M3-09 | Web exam session lifecycle & reload restore | `area:web` | Adel + Huda | M3-03 |
+| 109 | M3-10 | M3 tests + CI (lifecycle, re-verification, presence event coverage) | `area:infra` | Ahmed + Hana | M3-03..M3-09 |
+| 110 | M3-11 | M3 performance, privacy & security validation | `area:api` | Seif + Jana + Ahmed | M3-04, M3-06..M3-10 |
+| 111 | M3-12 | M3 closeout — docs, contract v0.5.0 freeze, v0.4.0 release | `area:api` | sayfeldinn | M3-01..M3-11 |
+
+Full plan: [`M3_IMPLEMENTATION_PLAN.md`](./M3_IMPLEMENTATION_PLAN.md).
 
 ## How to use
 
-- **New joiner:** read `docs/ONBOARDING.md`, then pick an M2 issue from Backlog/This Sprint; ask sayfeldinn to move it to `In Progress`.
+- **New joiner:** read `docs/ONBOARDING.md`, then pick an M3 issue from Backlog/This Sprint; ask sayfeldinn to move it to `In Progress`.
 - **Daily:** async update (what moved / doing / blocked); Wednesday sync.
 - **PR:** branch `<type>/<member-name>/<desc>` from `develop` → PR to `develop` → CI green → resolve conversations → squash-merge (sayfeldinn). Releases: `develop → main` PR + tag.
 - **Done:** issue closes via `Closes #N` in the PR; update `docs/PROGRESS_LOG.md` at retro.
