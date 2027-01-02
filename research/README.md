@@ -21,6 +21,7 @@ Experimental features live here first. Validate, test, review — then graduate 
 | `face_monitor/` | MediaPipe face visibility monitor, superseded by face_recognition | Jana |
 | `phone_detection/` | YOLO11n phone-detection spike with local SQLite logging; clean single-level landing + pinned deps at M0 close, needs tests/graduation | Jana |
 | `liveness/` | MediaPipe Face Landmarker blink (EAR) + head-yaw challenge prototype + thresholds/FPS method; **graduated** into `services/cv-identity` + web client (M2) — known limitation: client-side proof can be forged by a modified client | Jana + Seif |
+| `continuous_verification/` | Periodic re-check cadence/jitter, face-presence `T_loss`/holds/recovery hysteresis, failure/retry + privacy policy, measurement method + stdlib simulation; **graduated** into M3 API (`periodic` verification, presence events) and web presence monitor/periodic flow — known limitation: client-side monitor/events can be forged or replayed by a modified client | Jana + Seif |
 
 ## Graduation Checklist
 

@@ -1,0 +1,8 @@
+[PASS] presence monitor reports No face on blank camera
+[PASS] face_absent warning strip appears after ~T_loss (5 s) with role=alert: 5921 ms, role=alert, text="Face not visible — please return to the camera."
+[PASS] presence event posted to API as 201 face_absent client telemetry: HTTP 201 id=f07d927b-6483-4704-8745-466f6788e28c key=presence-5a858312-20ce-451d-b3a5-d7f5d5406a3b-face_absent-1798814174284-0
+[PASS] metrics confirm zero faces detected by MediaPipe on blank camera: detects=96 faceFrames=0
+[PASS] no page errors: []
+[PASS] no unexpected console errors: []
+
+6/6 checks passed

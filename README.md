@@ -5,7 +5,7 @@
 **Type:** Graduation Project — Faculty of Computers and Data Science, Alexandria University (8 members)
 **Repo:** `https://github.com/sayfeldin/exam-integrity-system`
 **Stack:** React 18 + Vite 6 (web) + MediaPipe Face Landmarker WASM (vendored) · FastAPI + SQLAlchemy async · decoupled `services/cv-identity` (FastAPI) · PostgreSQL 16 · Docker Compose · uv · Python 3.11.8 / Node 20 · CV/ML research in `research/`
-**Status:** **M2 — Liveness Detection complete** (released `v0.3.0`, 2027-01-01) · **M3 — Continuous Re-verification next** (issues `#100`–`#111` drafted)
+**Status:** **M3 — Continuous Re-verification complete** (released `v0.4.0`, 2027-01-01) · **M4 — Suspicious Activity Detection next** (issues `#116`–`#127` drafted)
 
 ---
 
@@ -17,9 +17,9 @@
 |---|---|
 | `docs/PROJECT_CONTEXT.md` | Full project context — feature set, MVP scope, tech stack, team roles, repo structure, Scrumban process |
 | `docs/STARTING_PLAN.md` | **10-min orientation** — why and order for 8 people (thin pointer; if conflict, `M0` wins) |
-| `docs/ARCHITECTURE.md` | Service diagram, repo tree, DB schema v0.3, auth/enrollment/liveness flow, compose topology |
-| `docs/API_CONTRACT.md` | Frozen API contract v0.4.0 — M1/M2 auth/RBAC/courses/exams/enrollment/liveness/exam-entry endpoints + canonical types/enums (`packages/shared/`) |
-| `docs/database_design.md` | Database requirements & design v0.1 (rev 4) — 25-entity catalog (head `a7c4e9b1d2f3`), DDL rules, open decisions |
+| `docs/ARCHITECTURE.md` | Service diagram, repo tree, DB schema v0.4, auth/enrollment/liveness/active-exam flows, compose topology |
+| `docs/API_CONTRACT.md` | Frozen API contract v0.5.0 — M1/M2/M3 auth/RBAC/courses/exams/enrollment/liveness/session-lifecycle/re-verification/presence endpoints + canonical types/enums (`packages/shared/`) |
+| `docs/database_design.md` | Database requirements & design v0.1 (rev 5) — 25-entity catalog (head `b3e7c1a4d9f2`), DDL rules, open decisions |
 | `docs/ONBOARDING.md` | OS matrix (Windows/WSL2, macOS, Linux), `scripts/verify-setup`, troubleshooting runbook |
 | `CONTRIBUTING.md` | Branch naming `<type>/<member-name>/<desc>`, workflow (`develop` → `main`), Rulesets, permissions |
 
@@ -31,7 +31,9 @@
 | [`docs/milestones/M1_IMPLEMENTATION_PLAN.md`](docs/milestones/M1_IMPLEMENTATION_PLAN.md) | M1 execution spec — Enrollment, auth, courses/exams, face enrollment (completed `v0.2.0`) |
 | [`docs/milestones/M2_IMPLEMENTATION_PLAN.md`](docs/milestones/M2_IMPLEMENTATION_PLAN.md) | M2 execution spec — Liveness detection, cv-identity service, exam-entry verification (completed `v0.3.0`) |
 | [`docs/milestones/M2_VALIDATION.md`](docs/milestones/M2_VALIDATION.md) | M2 validation evidence — NFR-1/NFR-2, security/privacy negatives, browser E2E, explicit gaps (raw JSON in `docs/evidence/m2/`) |
-| [`docs/milestones/M3_IMPLEMENTATION_PLAN.md`](docs/milestones/M3_IMPLEMENTATION_PLAN.md) | M3 execution spec — Continuous re-verification, session lifecycle, presence/dropout monitoring (ready) |
+| [`docs/milestones/M3_IMPLEMENTATION_PLAN.md`](docs/milestones/M3_IMPLEMENTATION_PLAN.md) | M3 execution spec — Continuous re-verification, session lifecycle, presence/dropout monitoring (completed `v0.4.0`) |
+| [`docs/milestones/M3_VALIDATION.md`](docs/milestones/M3_VALIDATION.md) | M3 validation evidence — NFR-1/NFR-2, negative/security sweep, privacy scan, browser E2E, explicit gaps (raw JSON in `docs/evidence/m3/`) |
+| [`docs/milestones/M4_IMPLEMENTATION_PLAN.md`](docs/milestones/M4_IMPLEMENTATION_PLAN.md) | M4 execution spec — Suspicious activity detection, violation normalization, risk score (ready) |
 | [`docs/milestones/README.md`](docs/milestones/README.md) | Index of `M0–M6` plans, status, and conventions |
 | `docs/PROGRESS_LOG.md` | Sprint-by-sprint status (updated at each retro) |
 | `docs/supervisor-log.md` | Supervisor summary log (paste-ready per milestone) |
@@ -66,6 +68,7 @@ curl http://localhost:8001/health          # → {"status":"ok","embedder":"stub
 # open http://localhost:5173/health        # web renders live health result
 # open http://localhost:5173/student/login # M1 sign-in screen (seed accounts first)
 # open http://localhost:5173/student/liveness # M2 liveness flow (after enrollment + exam)
+# open http://localhost:5173/student/exam?sessionId=… # M3 active exam (start, presence monitor, periodic re-check, submit)
 ```
 
 Database checks (in another terminal):
@@ -74,7 +77,7 @@ Database checks (in another terminal):
 docker compose -f infra/docker-compose.yml exec postgres \
   psql -U exam_user -d exam_integrity -c "\dt"     # 25 domain tables + alembic_version (26)
 docker compose -f infra/docker-compose.yml exec api \
-  uv run --no-sync alembic current                 # == head (a7c4e9b1d2f3)
+  uv run --no-sync alembic current                 # == head (b3e7c1a4d9f2; 14 migrations)
 
 # Optional demo accounts (temporary passwords; forced password change on first login)
 docker compose -f infra/docker-compose.yml exec api \
@@ -100,8 +103,8 @@ npm run dev                    # http://localhost:5173
 ```
 
 ```bash
-# web checks
-cd apps/web/client && npm run lint && npx prettier --check . && npm run build
+# web checks (lint, prettier, 17 Node unit tests, build)
+cd apps/web/client && npm run lint && npx prettier --check . && npm test && npm run build
 
 # api checks + tests (pytest creates an ephemeral Postgres DB + migrations)
 cd services/api && uv run ruff check . && uv run black --check . && uv run python -m compileall -q . && uv run pytest -q
@@ -146,12 +149,12 @@ exam-integrity-system/
 │   │   └── server/          # Legacy Express demo (optional, not used by Docker)
 │   └── mobile-proctor/      # Flutter proctor app (future — placeholder)
 ├── services/
-│   ├── api/                 # FastAPI + SQLAlchemy async + Alembic (25 models, 13 migrations)
+│   ├── api/                 # FastAPI + SQLAlchemy async + Alembic (25 models, 14 migrations)
 │   ├── cv-identity/         # Decoupled FastAPI CV service — embeddings + liveness proof validation (M2)
 │   ├── cv-objects/          # YOLO phone/person detection (placeholder)
 │   ├── audio/               # Voice/noise detection (placeholder)
-│   └── risk-engine/         # Risk fusion, assistant, reports (placeholder)
-├── research/                # Experimental ML (face_recognition, face_monitor, liveness, phone_detection)
+│   └── risk-engine/         # Risk fusion, assistant, reports (placeholder; M4 fusion lives in api)
+├── research/                # Experimental ML (face_recognition, face_monitor, liveness, continuous_verification, phone_detection)
 ├── packages/
 │   └── shared/              # Canonical contract types (TS + Python enums) + OpenAPI export
 ├── infra/
@@ -164,8 +167,8 @@ exam-integrity-system/
 │   ├── PROJECT_CONTEXT.md / STARTING_PLAN.md / REQUIREMENTS_ANALYSIS.md
 │   ├── ARCHITECTURE.md / API_CONTRACT.md / database_design.md
 │   ├── ONBOARDING.md / PROGRESS_LOG.md / supervisor-log.md
-│   ├── evidence/            # Machine-readable validation evidence (m2/)
-│   └── milestones/          # M0–M3 plans + validation doc + README index + BOARD snapshot
+│   ├── evidence/            # Machine-readable validation evidence (m2/, m3/)
+│   └── milestones/          # M0–M4 plans + validation docs + README index + BOARD snapshot
 ├── .github/
 │   ├── workflows/ci.yml     # api + api-tests + cv-identity + compose + web checks
 │   └── ISSUE_TEMPLATE.md
@@ -200,12 +203,12 @@ sayfeldinn owns the `main` ruleset and the `services/api` contract. See `docs/PR
 | M0 — Repo & Scaffolding | Week 1–2 | Skeleton, Dockerfiles + compose, CI + rulesets, 22-table schema, health contract | **Complete** (`v0.1.0`) |
 | M1 — Enrollment | Week 3–4 | Auth/JWT, roles, courses/exams, identity tables + face enrollment | **Complete** (`v0.2.0`) |
 | M2 — Liveness Detection | Week 5–6 | Live face verification end-to-end | **Complete** (`v0.3.0`) |
-| M3 — Continuous Re-verification | Week 7–8 | Periodic identity re-checks during active sessions | **Next** (issues `#100`–`#111` drafted) |
-| M4 — Suspicious Activity Detection | Week 9–10 | Risk fusion → risk score | Planned |
+| M3 — Continuous Re-verification | Week 7–8 | Periodic identity re-checks during active sessions | **Complete** (`v0.4.0`) |
+| M4 — Suspicious Activity Detection | Week 9–10 | Risk fusion → risk score | **Next** (issues `#116`–`#127` drafted) |
 | M5 — Instructor Dashboard | Week 11–12 | Live sessions, alerts, risk scores | Planned |
 | M6 — Integration & Defense Prep | Week 13+ | E2E testing, demo, slides | Planned |
 
-Progress and evidence: `docs/PROGRESS_LOG.md`, `docs/supervisor-log.md`, `docs/milestones/M2_VALIDATION.md`, GitHub Milestones/Issues. M3 plan: `docs/milestones/M3_IMPLEMENTATION_PLAN.md`.
+Progress and evidence: `docs/PROGRESS_LOG.md`, `docs/supervisor-log.md`, `docs/milestones/M2_VALIDATION.md`, `docs/milestones/M3_VALIDATION.md`, GitHub Milestones/Issues. M4 plan: `docs/milestones/M4_IMPLEMENTATION_PLAN.md`.
 
 ---
 

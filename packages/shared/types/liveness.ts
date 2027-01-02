@@ -36,3 +36,25 @@ export interface ExamSession {
   created_at: string;
   updated_at: string;
 }
+
+// --- Continuous re-verification & presence events (M3) --------------------
+
+export type PresenceEventType = "face_absent" | "multiple_faces";
+
+export interface PresenceEventRequest {
+  event_type: PresenceEventType;
+  occurred_at: string;
+  idempotency_key: string;
+}
+
+export interface PresenceEventResponse {
+  id: string;
+  exam_session_id: string;
+  source: "client";
+  event_type: PresenceEventType;
+  confidence_score: null;
+  model_version: null;
+  occurred_at: string;
+  received_at: string;
+  idempotency_key: string;
+}

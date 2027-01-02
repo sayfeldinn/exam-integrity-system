@@ -5,6 +5,31 @@
 
 ---
 
+## M3 — Continuous Re-verification — COMPLETE (2027-01-01, released `v0.4.0`)
+
+**Status:** M3 is **complete**. All 12 M3 tasks (`#100`–`#111`) are implemented, verified, and closed; M3 milestone closed 12/12. M4 — Suspicious Activity Detection is planned in `docs/milestones/M4_IMPLEMENTATION_PLAN.md` with issues `#116`–`#127` tagged to the M4 milestone and on the board Backlog.
+
+**Delivered:**
+- **Research:** `research/continuous_verification/` periodic re-check cadence (180 s ± deterministic per-session jitter 30 s, server cooldown 15 s), face-presence `T_loss=5 s`, multiple-face hold 1 s, recovery 500 ms, 20 FPS detection cap, retry backoff 15/30/60 s, pre-check notice 10 s; stdlib simulation PASS; privacy/performance/spoofing limits documented.
+- **Schema/contract:** migration `b3e7c1a4d9f2` adds `periodic` to `verification_type` (no new tables/columns); 25 domain tables + `alembic_version` (26), 14 migrations, head `b3e7c1a4d9f2`; `PresenceEventType` enum; `docs/API_CONTRACT.md` v0.5.0 (34 paths, 14 enums), `docs/database_design.md` rev 5, `packages/shared` types + parity checks; 4 new env vars in `infra/.env.example`.
+- **API:** session lifecycle start/submit gated on published exam + passed `exam_entry` with audits; periodic re-verification via cv-identity `/api/v1/embedding` with cooldown, cosine 0.60/0.45, model-mismatch → `needs_review`, atomic `periodic` row + audit, cv-down 503 no row/no cooldown; idempotent metadata-only presence ingestion (`face_absent`/`multiple_faces`, rate limit 30/min); optional `verification_type` GET filter; 80 API tests.
+- **cv-identity:** `/api/v1/embedding` reused as the single embedding path for enrollment/exam-entry/periodic; tests extended to 34 passed; README updated; no new model/dependency.
+- **Web:** `src/presence/{engine,schedule,queue,capture}.js`; rewritten `/student/exam` with session start/submit, throttled 20 FPS MediaPipe presence monitor (face-loss/multiple-face accessible warnings), periodic re-check schedule/jitter/pre-check/capture/upload, retry backoff + idempotent in-memory queue (401 stops), reload restore of session/verification/schedule, cleanup on submit; software-renderer CPU-delegate fix in `mediapipe.js`; 17 Node tests via `npm test` added to CI web job; lint/prettier/build pass.
+- **Validation (`docs/milestones/M3_VALIDATION.md`, raw JSON `docs/evidence/m3/`):** NFR-1 p95 **27.26 ms** (30 iters, ≤ 2 s target; stub); NFR-2 **17.33 detect FPS** on the active exam screen (261/261 face frames; up from 5.99 FPS after the CPU-delegate fix), renderer CPU 7.08 s/15.06 s = **23.5% of a 2-core budget** (total browser 241.5% of 1 core with SwiftShader GPU process 29.05 s noted); live API negative sweep 40/40; browsers E2E main 21/21 + presence negative 6/6 (face-loss warning at 5921 ms, `face_absent` posted metadata-only); privacy scan clean (no frames/embeddings/base64 in DB or logs; 37 periodic rows paired with audits; presence rows metadata-only; API has no heavy ML deps).
+- **Release/process:** feature PR to `develop` (5/5 CI green), closeout docs and contract v0.5.0 frozen, release PR `develop → main` squash-merged, annotated tag `v0.4.0` pushed; M3 milestone closed; M4 plan + issues `#116`–`#127` created.
+
+**Carried into M4 / explicit gaps:**
+- Real webcam/live human periodic re-check and real InsightFace model path not exercised (stub + fake Y4M only); real-model NFR-1 latency and UI no/multi-face behavior unvalidated.
+- NFR-2 not confirmed on physical dual-core laptop/hardware GPU; measured headless SwiftShader software GL, renderer CPU within budget, hardware-GPU delegate not benchmarked.
+- Browser offline/network-loss transitions not simulated in E2E (queue/schedule unit-tested; API 503/retry live-covered); multiple-face browser fixture not run.
+- Windows/WSL2 + macOS cold compose, 8-member clone round, non-admin ruleset enforcement (carried from M0/M1).
+- Presence telemetry is persisted only; violation grouping, risk scoring and proctor alerting are M4 scope; client-side monitor/event spoofing remains a documented residual risk.
+- Open supervisor decisions in `docs/database_design.md` §11 (risk weights, band thresholds, recording scope, exam-code scope) still needed before M4 risk/recording work.
+
+**Next milestone (M4 — Suspicious Activity Detection, Weeks 9–10):** research spike for head-pose thresholds, multi-person/tab-switch rules, event→violation mapping and deterministic risk fusion; contract v0.6.0; client activity event ingestion; violation normalization + session violations read; versioned risk weights v1 seed; live composite risk endpoint; web head-pose/multi-face + tab-switch/focus-loss monitoring and risk status UX; tests/CI; NFR/privacy validation; release `v0.5.0`.
+
+---
+
 ## M2 — Liveness Detection — COMPLETE (2027-01-01, released `v0.3.0`)
 
 **Status:** M2 is **complete**. All 12 M2 tasks (`#85`–`#96`) are implemented, verified, and closed; M2 milestone closed 12/12. M3 — Continuous Re-verification is planned in `docs/milestones/M3_IMPLEMENTATION_PLAN.md` with issues `#100`–`#111` tagged to the M3 milestone and on the board Backlog.
