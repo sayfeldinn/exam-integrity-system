@@ -17,7 +17,7 @@ from models.violation import Violation
 
 async def test_migration_head_and_domain_table_count(db_session):
     head = await db_session.scalar(text("SELECT version_num FROM alembic_version"))
-    assert head == "a7c4e9b1d2f3"
+    assert head == "b3e7c1a4d9f2"
     tables = (
         (
             await db_session.execute(

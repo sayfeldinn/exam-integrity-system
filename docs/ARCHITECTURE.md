@@ -1,43 +1,47 @@
-# Architecture — AI-Based Online Exam Integrity System (v0.3)
+# Architecture — AI-Based Online Exam Integrity System (v0.4)
 
-> Updated at M2 close (2027-01-01). Canonical data contract lives in
-> `docs/API_CONTRACT.md` (v0.4.0); database design in `docs/database_design.md` (v0.1, rev 4).
-> Service diagram, repo tree, schema summary, auth/enrollment/liveness flows,
-> compose topology. M2 validation evidence: `docs/milestones/M2_VALIDATION.md`.
+> Updated at M3 close (2027-01-01). Canonical data contract lives in
+> `docs/API_CONTRACT.md` (v0.5.0); database design in `docs/database_design.md` (v0.1, rev 5).
+> Service diagram, repo tree, schema summary, auth/enrollment/liveness/active-exam flows,
+> compose topology. Validation evidence: `docs/milestones/M2_VALIDATION.md`,
+> `docs/milestones/M3_VALIDATION.md`.
 
 ## 1. Service Diagram
 
 ```
 Browser (React 18 + Vite 6, apps/web/client)
-   │ getUserMedia (webcam preview / face enrollment / liveness capture)
+   │ getUserMedia (webcam preview / face enrollment / liveness capture / active-exam presence)
    │ MediaPipe Face Landmarker WASM (vendored in public/, no CDN)
    │ fetch VITE_API_URL/api/v1/* (client-side, CORS; no proxy)
    │ Bearer access token + rotating refresh token
    ▼
-services/api (FastAPI, Python 3.11.8, uv)  ──► PostgreSQL 16 (25 tables, Alembic head a7c4e9b1d2f3)
+services/api (FastAPI, Python 3.11.8, uv)  ──► PostgreSQL 16 (25 tables, Alembic head b3e7c1a4d9f2)
    │  ▲  │
    │  │  └── JWT auth + RBAC (M1) — health/login/refresh public
    │  │
    │  └── WebSockets (future) ──► Proctor Dashboard (apps/web)
    │
    ├──► services/cv-identity (M2, HTTP) — face embeddings + liveness proof validation
+   │      (M3 reuses POST /api/v1/embedding for periodic re-checks)
    ├──► services/cv-objects  (future: YOLO phone/person)
    ├──► services/audio       (future: VAD, noise)
    └──► services/risk-engine (future: risk fusion, assistant, reports)
 ```
 
-**Boundaries at M2:**
+**Boundaries at M3:**
 - `services/api` owns DB models + Alembic migrations, settings (fail-fast env), auth/RBAC (`core/security.py`, `core/deps.py`, `core/access.py`), `/api/v1/auth/*`, provisioning CLI `scripts/seed_accounts.py`, courses/exams/students/enrollment/liveness routers + Pydantic schemas, health, CORS.
 - `services/api/services/cv_identity.py` is an async `httpx` client (timeout `CV_IDENTITY_TIMEOUT_SECONDS`) for the internal CV service; **no InsightFace/MediaPipe import ever enters the API event loop** (NFR-5). API failures from the CV service map to `503`.
 - `services/cv-identity` (M2, port 8001, own uv project/Dockerfile/compose service) owns:
   - face embedding (`POST /api/v1/embedding`, `POST /api/v1/liveness/verify`): lazy optional InsightFace `buffalo_l` embedder (`insightface-buffalo_l-v1`, optional `ml` extra) or deterministic stub (`FACE_EMBEDDER=stub`, `stub-deterministic-v1`) for local/CI;
   - liveness proof validation (action order/timing/FPS/window) and single-face image validation;
   - `/health` (does not load model weights; reports embedder + `model_version`).
-  Images/embeddings are processed in memory and never persisted or logged.
+  Images/embeddings are processed in memory and never persisted or logged. M3 reuses
+  `POST /api/v1/embedding` as the single embedding path for periodic re-checks (no
+  M3-specific model or dependency).
 - `services/api/services/face_embedding.py` keeps the embedding validation/normalization + cosine comparison helpers and model-version compatibility checks; encryption at rest uses Fernet (`FACE_EMBEDDING_KEY`) in `core/crypto.py`.
-- `apps/web/client` is the React 18 + Vite 6 SPA (port 5173 dev, nginx + static build in Docker): `/health` live status, real login, forced change-password, protected routes + role landing, `/student/verify` face capture (M1), `/student/liveness` MediaPipe liveness flow (M2), and `/student/exam` with a server-authoritative exam-entry gate (M2). MediaPipe wasm/model assets are vendored under `public/mediapipe/` and `public/models/` (no external CDN); `src/liveness/` contains the landmark engine + lazy loader. Proctor/marketing screens still use mock data. `apps/web/server` is an optional legacy Express demo, not part of the stack.
-- `services/cv-objects`, `services/audio`, `services/risk-engine` are **placeholders** (`.gitkeep`); experimental work lives under `research/` until graduated (M2 graduated liveness).
-- `packages/shared` holds typed contract definitions (`types/user.ts` with `roles`, `session.ts`, `violation.ts`, `ai-event.ts`, `auth.ts`, `course.ts`, `exam.ts`, `enrollment.ts`, `liveness.ts`), the enum parity checker `check_enums.py` (13 enums), and the OpenAPI export helper `export_openapi.py` (30 paths). `api.ts` re-exports these types.
+- `apps/web/client` is the React 18 + Vite 6 SPA (port 5173 dev, nginx + static build in Docker): `/health` live status, real login, forced change-password, protected routes + role landing, `/student/verify` face capture (M1), `/student/liveness` MediaPipe liveness flow (M2), and `/student/exam` with a server-authoritative exam-entry gate + active-exam session lifecycle, throttled presence monitor, periodic re-verification prompts and submit/cleanup (M2/M3). MediaPipe wasm/model assets are vendored under `public/mediapipe/` and `public/models/` (no external CDN); `src/liveness/` contains the landmark engine + lazy loader (software-renderer detection skips the GPU delegate); `src/presence/` contains the presence engine, re-check schedule, idempotent retry queue and frame capture helpers (Node-tested via `npm test`). Proctor/marketing screens still use mock data. `apps/web/server` is an optional legacy Express demo, not part of the stack.
+- `services/cv-objects`, `services/audio`, `services/risk-engine` are **placeholders** (`.gitkeep`); experimental work lives under `research/` until graduated (M2 graduated liveness, M3 graduated continuous verification).
+- `packages/shared` holds typed contract definitions (`types/user.ts` with `roles`, `session.ts`, `violation.ts`, `ai-event.ts`, `auth.ts`, `course.ts`, `exam.ts`, `enrollment.ts`, `liveness.ts` with M3 presence/re-verification types), the enum parity checker `check_enums.py` (14 enums), and the OpenAPI export helper `export_openapi.py` (34 paths). `api.ts` re-exports these types.
 
 ## 2. Repo Tree
 
@@ -47,17 +51,18 @@ exam-integrity-system/
 │   ├── web/
 │   │   ├── client/          # React 18 + Vite 6 app; Dockerfile (node:20 build → nginx)
 │   │   │   ├── public/      # vendored MediaPipe wasm/model + LICENSE/NOTICE
-│   │   │   └── src/liveness/ # faithful landmark engine + MediaPipe loader
+│   │   │   ├── src/liveness/ # landmark engine + MediaPipe loader (CPU delegate on software GL)
+│   │   │   └── src/presence/ # presence engine, re-check schedule, retry queue, capture + tests
 │   │   └── server/          # Legacy Express demo (optional)
 │   └── mobile-proctor/      # Flutter — future (placeholder)
 ├── services/
-│   ├── api/                 # FastAPI, 25 models, 13 Alembic migrations, uv.lock, Dockerfile
+│   ├── api/                 # FastAPI, 25 models, 14 Alembic migrations, uv.lock, Dockerfile
 │   │   ├── core/            # config, database, security, crypto, deps, access
 │   │   ├── routers/         # auth, students, courses, exams, enrollment, liveness, health
-│   │   ├── schemas/         # Pydantic request/response contracts (incl. liveness)
+│   │   ├── schemas/         # Pydantic request/response contracts (incl. liveness/presence)
 │   │   ├── services/        # cv_identity HTTP client, face_embedding helpers, crypto
 │   │   ├── scripts/         # seed_accounts.py (CSV/demo provisioning)
-│   │   └── tests/           # pytest suite (ephemeral Postgres + migrations)
+│   │   └── tests/           # pytest suite (ephemeral Postgres + migrations; incl. M3)
 │   ├── cv-identity/         # FastAPI CV service (M2): main.py, schemas.py,
 │   │                        # services/face_embedding.py, services/liveness.py,
 │   │                        # tests/, Dockerfile, uv.lock, README
@@ -65,7 +70,8 @@ exam-integrity-system/
 │   ├── audio/               # placeholder
 │   └── risk-engine/         # placeholder
 ├── research/                # Experimental ML: face_recognition, face_monitor,
-│                            # liveness (graduated M2), phone_detection
+│                            # liveness (graduated M2), continuous_verification
+│                            # (graduated M3), phone_detection
 ├── packages/
 │   └── shared/              # Canonical TS types + Python enums + enum/OpenAPI checks
 ├── infra/
@@ -79,7 +85,8 @@ exam-integrity-system/
 │   ├── ARCHITECTURE.md / API_CONTRACT.md / database_design.md
 │   ├── ONBOARDING.md / PROGRESS_LOG.md / supervisor-log.md
 │   ├── evidence/m2/         # raw NFR/browser validation JSON
-│   └── milestones/          # M0–M3 plans, M2 validation doc, README index, BOARD snapshot
+│   ├── evidence/m3/         # raw NFR/negative/privacy/browser validation JSON + logs
+│   └── milestones/          # M0–M4 plans, M2/M3 validation docs, README index, BOARD snapshot
 ├── .github/
 │   ├── workflows/ci.yml     # api, api-tests, cv-identity, compose, web jobs
 │   └── ISSUE_TEMPLATE.md
@@ -88,10 +95,10 @@ exam-integrity-system/
 └── .gitignore / .dockerignore / .editorconfig / .nvmrc / .python-version
 ```
 
-## 3. Database Schema v0.3
+## 3. Database Schema v0.4
 
-Defined in `docs/database_design.md` v0.1 (rev 4); implemented as SQLAlchemy models in
-`services/api/models/` and 13 Alembic migrations (head `a7c4e9b1d2f3`, 25 domain
+Defined in `docs/database_design.md` v0.1 (rev 5); implemented as SQLAlchemy models in
+`services/api/models/` and 14 Alembic migrations (head `b3e7c1a4d9f2`, 25 domain
 tables + `alembic_version` = 26).
 
 | Group | Tables |
@@ -107,16 +114,17 @@ tables + `alembic_version` = 26).
 | Reports | `incident_reports` |
 | Platform | `notifications`, `audit_logs` |
 
-**Enums** (`services/api/models/enums.py`, 13 total, parity-checked against `packages/shared`):
+**Enums** (`services/api/models/enums.py`, 14 total, parity-checked against `packages/shared`):
 `UserRole` (student/instructor/proctor), `SessionStatus`
 (waiting/in_progress/submitted/terminated), `ExamStatus` (draft/published/cancelled),
 `ConnectionEventType` (network_loss/client_closed), `AiEventSource` (vision/audio/client),
 `AiEventType` (phone_detected, multiple_faces, face_absent, head_turn, voice_detected,
 tab_switch), `ViolationType` (phone/person/face_loss/head_turn/voice/noise/screen_leave),
 `ViolationStatus` (suspected/confirmed/dismissed), `NotificationType`,
-`RiskBand` (normal/review/high), `VerificationType` (enrollment/exam_entry),
+`RiskBand` (normal/review/high), `VerificationType` (enrollment/exam_entry/periodic),
 `VerificationStatus` (passed/failed/needs_review), `LivenessAction`
-(blink_twice/turn_head_left/turn_head_right).
+(blink_twice/turn_head_left/turn_head_right), `PresenceEventType`
+(face_absent/multiple_faces).
 
 **Constraints & invariants migrated:** UUID PKs; case-insensitive unique user
 email (`lower(email)`); one exam session per student/exam; exam
@@ -134,7 +142,9 @@ index on the latest unconsumed challenge per session (migration
 `confidence_score` 0–1, reviewer pair) are on `identity_verifications`; active
 reference index plus `is_active`, `embedding_encrypted`, `model_version` are on
 `face_references`. `liveness_challenges` stores action sequence + lifecycle
-timestamps only — no raw frames, embeddings, or landmark streams.
+timestamps only — no raw frames, embeddings, or landmark streams. M3 migration
+`b3e7c1a4d9f2` adds `periodic` to `verification_type` (additive enum value, no new
+tables/columns); M3 presence events reuse `ai_events` in metadata-only client rows.
 
 ## 4. Auth Flow (M1, unchanged)
 
@@ -217,15 +227,54 @@ stored, returned, or logged; `cv-identity` unavailability maps to `503`.
    matching. Passive/deepfake liveness is future hardening (documented in
    `services/cv-identity/README.md` and `docs/milestones/M2_VALIDATION.md`).
 
-## 7. API Contract Pointer
+## 7. Continuous Re-verification & Active-exam Flow (M3)
+
+1. **Session lifecycle:** `POST /api/v1/sessions/{id}/start` requires the owning
+   student, a published exam, a `waiting` session and the latest `exam_entry`
+   verification `passed`; it sets `status=in_progress` + `started_at` and writes
+   audit `exam_session_started` (`409` otherwise). `POST
+   /api/v1/sessions/{id}/submit` transitions `in_progress → submitted`, sets
+   `ended_at`, and writes audit `exam_session_submitted` (`409` otherwise). Both
+   return `200 ExamSessionResponse`.
+2. **Presence telemetry:** the browser loop (20 FPS cap, `T_loss=5 s`, multi-face
+   hold 1 s, recovery 500 ms) posts metadata-only `face_absent` /
+   `multiple_faces` to `POST /api/v1/sessions/{id}/presence-events`. The API
+   accepts only the owning student's `in_progress` session, dedupes by idempotency
+   key (`201` new / `200` duplicate / `409` conflict), rate-limits 30/min per
+   session (`429`), and persists into `ai_events` with `source=client`,
+   `confidence_score=null`, `model_version=null`. `face_present` heartbeat is not
+   persisted; no audit row is written.
+3. **Periodic identity re-check:** every 180 s ± deterministic per-session jitter
+   30 s with a 10 s pre-check notice, the browser captures a frame in memory and
+   posts multipart `file` to `POST /api/v1/sessions/{id}/reverification`. The API
+   validates ownership/media/size (`415`/`413`/`400`), enforces the 15 s cooldown
+   (`409`; rejected/503 attempts persist no row and do not consume cooldown),
+   requires an active face reference (`409`), calls cv-identity
+   `POST /api/v1/embedding`, compares cosine (0.60 pass / 0.45 review; model
+   mismatch/corrupt reference → `needs_review`), and atomically persists a
+   `periodic` `identity_verifications` row + audit (`identity_verification_<status>`
+   with `verification_type=periodic`, session id, reason). Failures map
+   `400/422/503`. `GET /api/v1/sessions/{id}/identity-verification?verification_type=periodic`
+   reads the latest periodic row; the default remains `exam_entry`.
+4. **Web lifecycle & restore:** `/student/exam` restores session status and the
+   latest periodic verification from the API plus the persisted due timestamp
+   (`sessionStorage` key `exam_integrity.recheck_due.<sessionId>`); retry backoff
+   15/30/60 s with an in-memory idempotent queue (401 stops the queue); submit
+   stops camera tracks and clears the monitor loop/metrics.
+5. **Limitations:** presence/periodic captures are client-originated; a modified
+   client can suppress or forge events (mitigated by server cooldown, randomized
+   jitter, embedding comparison and single-face checks). Persistent telemetry is
+   metadata-only; no frames or embeddings are stored or logged.
+
+## 8. API Contract Pointer
 
 Canonical JSON shapes, enums, RBAC matrix, and the `GET /api/v1/health` OpenAPI
-snippet are frozen in `docs/API_CONTRACT.md` v0.4.0 and mirrored in
-`packages/shared/`. 30 OpenAPI paths, 13 enums, 25 tables at head
-`a7c4e9b1d2f3`. `GET /api/v1/health` → `{"status":"ok","database":"healthy"}`;
+snippet are frozen in `docs/API_CONTRACT.md` v0.5.0 and mirrored in
+`packages/shared/`. 34 OpenAPI paths, 14 enums, 25 tables at head
+`b3e7c1a4d9f2`. `GET /api/v1/health` → `{"status":"ok","database":"healthy"}`;
 degraded → `{"status":"degraded","database":"unhealthy: ..."}`.
 
-## 8. Compose Topology (v0.3)
+## 9. Compose Topology (v0.4)
 
 ```
 name: exam-integrity
@@ -262,22 +311,25 @@ networks: app_net (bridge)
 # redis: image: redis:7-alpine # post-MVP M4 — commented stub in compose
 ```
 
-`infra/.env` must include `FACE_EMBEDDING_KEY` (valid Fernet key) and M2 CV vars:
-`CV_IDENTITY_PORT=8001`, `CV_IDENTITY_URL=http://cv-identity:8001`,
-`CV_IDENTITY_TIMEOUT_SECONDS=10`, `FACE_EMBEDDER=stub` (local/CI; production
-`insightface` needs the optional ML extra not in the slim default image),
-`LIVENESS_CHALLENGE_TTL_SECONDS=120`, `LIVENESS_ACTION_COUNT=2`. Validation:
+`infra/.env` must include `FACE_EMBEDDING_KEY` (valid Fernet key), M2 CV vars
+(`CV_IDENTITY_PORT=8001`, `CV_IDENTITY_URL=http://cv-identity:8001`,
+`CV_IDENTITY_TIMEOUT_SECONDS=10`, `FACE_EMBEDDER=stub` — local/CI; production
+`insightface` needs the optional ML extra not in the slim default image,
+`LIVENESS_CHALLENGE_TTL_SECONDS=120`, `LIVENESS_ACTION_COUNT=2`) and M3
+continuous re-verification vars (`REVERIFICATION_INTERVAL_SECONDS=180`,
+`REVERIFICATION_JITTER_SECONDS=30`, `REVERIFICATION_COOLDOWN_SECONDS=15`,
+`PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE=30`). Validation:
 `cp infra/.env.example infra/.env && docker compose -f infra/docker-compose.yml config --quiet`.
 
-## 9. CI & Branch Protection
+## 10. CI & Branch Protection
 
 `.github/workflows/ci.yml` runs 5 jobs on every PR and on pushes to
 `develop`/`main`:
-- **api** — `uv sync --frozen`, `ruff check`, `black --check`, `compileall`, `alembic history`, shared enum parity (13), OpenAPI export validity (30 paths)
-- **api-tests (pytest)** — Postgres 16 service, migration + full pytest suite (67 tests)
-- **cv-identity (ruff · black · pytest)** — `uv sync --frozen`, ruff/black/compile, pytest with `FACE_EMBEDDER=stub` (30 tests, no model/network)
+- **api** — `uv sync --frozen`, `ruff check`, `black --check`, `compileall`, `alembic history`, shared enum parity (14), OpenAPI export validity (34 paths)
+- **api-tests (pytest)** — Postgres 16 service, migration + full pytest suite (80 tests)
+- **cv-identity (ruff · black · pytest)** — `uv sync --frozen`, ruff/black/compile, pytest with `FACE_EMBEDDER=stub` (34 tests, no model/network)
 - **compose** — `cp infra/.env.example infra/.env && docker compose config --quiet`
-- **web** — `npm ci`, `npm run lint`, `npx prettier --check .`, `npm run build`
+- **web** — `npm ci`, `npm run lint`, `npx prettier --check .`, `npm test` (17 Node unit tests), `npm run build`
 
 `Protect main` ruleset enforces PR + 1 approval + these five status checks +
 branch up-to-date + conversation resolution (squash only); `Protect release tags`

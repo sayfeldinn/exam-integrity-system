@@ -1,12 +1,13 @@
 # Onboarding — exam-integrity-system
 
-> M0/M1/M2 runbook. Run `scripts/verify-setup.*` first; then
+> M0–M3 runbook. Run `scripts/verify-setup.*` first; then
 > `cp infra/.env.example infra/.env && docker compose -f infra/docker-compose.yml up --build`.
 > Verified clean on Linux (Arch) at M0 close (2026-12-30); M1 auth/enrollment flow
-> verified on the same Linux host (2026-12-30/31) and M2 liveness/gate flow
-> verified on the same host (2026-12-31/2027-01-01) with the stub face embedder
-> (`services/cv-identity`). Validation evidence and gaps:
-> `docs/milestones/M2_VALIDATION.md`. Windows/WSL2 and macOS steps are documented
+> verified on the same Linux host (2026-12-30/31), M2 liveness/gate flow and M3
+> active-exam presence/periodic re-check flow verified on the same host
+> (2026-12-31/2027-01-01) with the stub face embedder (`services/cv-identity`).
+> Validation evidence and gaps: `docs/milestones/M2_VALIDATION.md` and
+> `docs/milestones/M3_VALIDATION.md`. Windows/WSL2 and macOS steps are documented
 > in the OS matrix and should be confirmed by a teammate on those platforms.
 
 ## 1. Prerequisites — OS Matrix
@@ -44,12 +45,13 @@ curl http://localhost:8001/health                 # → {"status":"ok","embedder
 # open http://localhost:5173/health — page shows health result or "API unreachable"
 # open http://localhost:5173/student/login — M1 sign-in screen
 # open http://localhost:5173/student/liveness — M2 liveness flow (after M1 face enrollment + exam enrollment)
+# open http://localhost:5173/student/exam?sessionId=… — M3 active exam (start, presence monitor, periodic re-check, submit)
 
 # 5. DB checks (in another terminal)
 docker compose -f infra/docker-compose.yml exec postgres \
   psql -U exam_user -d exam_integrity -c "\dt"     # 25 domain tables + alembic_version (26 rows)
 docker compose -f infra/docker-compose.yml exec api \
-  uv run --no-sync alembic current                 # == head (a7c4e9b1d2f3)
+  uv run --no-sync alembic current                 # == head (b3e7c1a4d9f2; 14 migrations)
 ```
 
 The `api` container runs `alembic upgrade head` before starting `uvicorn`, so a
@@ -135,6 +137,48 @@ After an M1 face reference exists (and the student is enrolled in a published ex
   issued/expires/consumed timestamps. Local/CI uses the stub embedder, which
   does not detect faces; the real InsightFace path remains a documented gap.
 
+### M3 active-exam flow (local)
+
+After a passed `exam_entry` verification, open `/student/exam?sessionId=…`:
+
+- **Start/submit lifecycle:** **Start Exam** calls
+  `POST /api/v1/sessions/{id}/start` (only published exam + latest passed
+  `exam_entry`; `waiting → in_progress`, `started_at`, audit
+  `exam_session_started`). **Submit Exam** calls `POST /api/v1/sessions/{id}/submit`
+  (`in_progress → submitted`, `ended_at`, audit `exam_session_submitted`).
+  Invalid transitions return `409`; reload restores the server state.
+- **Presence monitor:** the exam screen runs the vendored MediaPipe Face
+  Landmarker at a 20 FPS cap (`DETECTION_INTERVAL_MS=50`) while the exam is
+  active. One face shows normal status; loss for `T_loss` = 5 s shows an
+  accessible warning (`role=alert`) and posts a `face_absent` event; multiple
+  faces show a warning and post `multiple_faces`. Events go to
+  `POST /api/v1/sessions/{id}/presence-events` as metadata only
+  (`source=client`, null confidence/model_version, idempotency key; only
+  `face_absent`/`multiple_faces` persisted; `face_present` heartbeat is not
+  persisted; rolling 60 s limit 30/session → `429`).
+- **Periodic re-verification:** every `REVERIFICATION_INTERVAL_SECONDS` (default
+  180 s) ± `REVERIFICATION_JITTER_SECONDS` (default 30 s, deterministic
+  per-session), with a 10 s pre-check notice, the screen captures a frame and
+  posts multipart `file` to `POST /api/v1/sessions/{id}/reverification`. The API
+  enforces a 15 s cooldown (`409 "Re-verification cooldown active; retry after N
+  seconds"`), delegates embedding to `cv-identity` `/api/v1/embedding`, compares
+  to the active encrypted reference (cosine 0.60 pass / 0.45 review), and
+  persists a `periodic` `identity_verifications` row + audit atomically. `503`
+  leaves no row/cooldown (retry backoff 15/30/60 s); HUD shows Last check and
+  next due; reload restores the schedule from `sessionStorage`.
+  `GET /api/v1/sessions/{id}/identity-verification?verification_type=periodic`
+  reads the latest periodic row.
+- **Cleanup:** submit stops camera tracks and clears presence metrics/loop.
+- **Env additions in `infra/.env.example`:** `REVERIFICATION_INTERVAL_SECONDS=180`
+  (30–3600), `REVERIFICATION_JITTER_SECONDS=30` (0–300),
+  `REVERIFICATION_COOLDOWN_SECONDS=15` (0–600),
+  `PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE=30` (1–300).
+- **Privacy:** periodic verification persists only status/confidence/model
+  version/audit metadata; presence rows store only metadata. No frames, base64,
+  or embeddings are stored or logged. Local/CI uses the stub embedder (hashes
+  raw image bytes, no face detection), so real-model behavior remains a
+  documented gap — see `docs/milestones/M3_VALIDATION.md`.
+
 ## 4. Standalone Dev (without Docker)
 
 ```bash
@@ -161,11 +205,11 @@ npm run dev                  # http://localhost:5173
 - CORS: the browser calls the API directly (client-side `fetch`); `CORSMiddleware` allows `CORS_ORIGINS` (default `http://localhost:5173,http://localhost:3000`). Do not proxy `/api` through Vite — it would hide CORS.
 - `DATABASE_URL`, `JWT_SECRET`, and `FACE_EMBEDDING_KEY` are required fields in `core/config.py` — missing/invalid values fail fast with a validation error even for commands that do not touch the DB (e.g. `alembic history`).
 
-### Running the M2 checks locally
+### Running the M2/M3 checks locally
 
 ```bash
 # Backend (needs a reachable Postgres where the user can CREATE DATABASE;
-# the suite creates an ephemeral DB, runs alembic upgrade head, drops it; 67 tests)
+# the suite creates an ephemeral DB, runs alembic upgrade head, drops it; 80 tests)
 cd services/api
 export DATABASE_URL="postgresql+asyncpg://exam_user:change-me-local-only@localhost:5432/exam_integrity"
 export JWT_SECRET="local-test-secret" \
@@ -173,22 +217,25 @@ export JWT_SECRET="local-test-secret" \
        FACE_EMBEDDER=stub
 uv run ruff check . && uv run black --check . && uv run python -m compileall -q .
 uv run pytest -q                       # tests/conftest.py provisions its own test DB
-uv run python ../../packages/shared/check_enums.py          # 13 enums
-uv run python ../../packages/shared/export_openapi.py | python -m json.tool > /dev/null  # 30 paths
+uv run python ../../packages/shared/check_enums.py          # 14 enums
+uv run python ../../packages/shared/export_openapi.py | python -m json.tool > /dev/null  # 34 paths
 
-# CV identity (stub embedder, no model/network; 30 tests)
+# CV identity (stub embedder, no model/network; 34 tests)
 cd services/cv-identity
 uv sync --frozen
 uv run ruff check . && uv run black --check . && uv run python -m compileall -q .
 FACE_EMBEDDER=stub uv run pytest -q
 
-# Web
-cd apps/web/client && npm run lint && npx prettier --check . && npm run build
+# Web (lint, prettier, 17 Node unit tests, build)
+cd apps/web/client && npm run lint && npx prettier --check . && npm test && npm run build
 ```
 
 M2 validation evidence (NFR-1/NFR-2, security/privacy negatives, browser E2E,
 explicit gaps) is recorded in `docs/milestones/M2_VALIDATION.md` with raw JSON
-under `docs/evidence/m2/`.
+under `docs/evidence/m2/`. M3 validation evidence (NFR-1/NFR-2 re-measured,
+negative/idempotency/rate-limit cases, privacy scan, browser E2E main and
+face-absence flows, gaps) is recorded in `docs/milestones/M3_VALIDATION.md`
+with raw JSON/logs under `docs/evidence/m3/`.
 
 ## 5. Verify Scripts (M0-28)
 
@@ -221,7 +268,7 @@ feat/jana/face-enrollment
 
 Allowed `feat/ fix/ docs/ refactor/ test/ chore/` all with `<member-name>/`.
 
-## 7. Troubleshooting (updated after M2)
+## 7. Troubleshooting (updated after M3)
 
 | Symptom | Fix |
 |---|---|
@@ -233,11 +280,15 @@ Allowed `feat/ fix/ docs/ refactor/ test/ chore/` all with `<member-name>/`.
 | `pydantic` ValidationError: `DATABASE_URL`, `JWT_SECRET`, or `FACE_EMBEDDING_KEY` missing/invalid | `cp infra/.env.example infra/.env`; generate a Fernet key via `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. `core/config.py` searches `../infra/.env`, `../../infra/.env`, `infra/.env`, `.env` relative to `services/api`/repo root. |
 | `API unreachable` in web `/health` | Check `docker compose -f infra/docker-compose.yml logs api`. Ensure `VITE_API_URL=http://localhost:8000` (browser-reachable — not `http://api:8000`, which is Docker-network only). Remember `VITE_API_URL` is baked at **build time** in the web image: rebuild after changing it. |
 | Health shows `degraded` | API is up but DB is unreachable. Check `docker compose ... logs postgres`; run `docker compose ... ps` and wait for `healthy`. |
-| `alembic current` not head (`a7c4e9b1d2f3`) | `docker compose -f infra/docker-compose.yml exec api uv run --no-sync alembic upgrade head`, then check `psql \dt` (25 domain tables + `alembic_version`). |
+| `alembic current` not head (`b3e7c1a4d9f2`, 14 migrations) | `docker compose -f infra/docker-compose.yml exec api uv run --no-sync alembic upgrade head`, then check `psql \dt` (25 domain tables + `alembic_version`). |
 | `psql` from host cannot connect | Host port is `127.0.0.1:${POSTGRES_PORT:-5432}`. Use `PGPASSWORD=... psql -h 127.0.0.1 -U exam_user -d exam_integrity`, or run inside the container with `docker compose ... exec postgres psql ...`. |
 | `uv run pytest` fails to connect to Postgres | Inside compose, `DATABASE_URL` uses host `postgres`; host-run tests need `localhost` (see §4). Tests create/drop an ephemeral database, so the DB user must be allowed to `CREATE DATABASE`. |
 | Login returns 403 `Password change required` | Provisioned accounts must call `/auth/change-password` first. The web client redirects to `/change-password` automatically. |
-| Face enrollment or liveness verification returns `503` | If `cv-identity` is down/unhealthy, the API maps it to `503` (the liveness challenge stays unconsumed — retry after it recovers). Check `docker compose -f infra/docker-compose.yml ps cv-identity` and its logs. If `cv-identity` runs with `FACE_EMBEDDER=insightface` without the optional ML extra/model, it also returns `503`: use `FACE_EMBEDDER=stub` locally or build with `--build-arg UV_EXTRA=ml`. |
+| Face enrollment, liveness verification, or periodic re-verification returns `503` | If `cv-identity` is down/unhealthy, the API maps it to `503` (the liveness challenge stays unconsumed; periodic re-verification persists no row and does not consume the cooldown — retry after recovery). Check `docker compose -f infra/docker-compose.yml ps cv-identity` and its logs. If `cv-identity` runs with `FACE_EMBEDDER=insightface` without the optional ML extra/model, it also returns `503`: use `FACE_EMBEDDER=stub` locally or build with `--build-arg UV_EXTRA=ml`. |
+| Periodic re-verification returns `409` `Re-verification cooldown active; retry after N seconds` | A `periodic` row was persisted within `REVERIFICATION_COOLDOWN_SECONDS` (default 15 s); wait for the window or use the web schedule (180 ± 30 s). Validation/cooldown/503 failures do not consume the cooldown. |
+| Presence event returns `429` | Per-session rolling 60 s limit reached (`PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE`, default 30). The web client backs off and retries with the same idempotency key. |
+| `Start Exam` returns `409` | Start requires a published exam, the session in `waiting`, and the latest `exam_entry` verification `passed`; submit requires `in_progress`. Reload `/student/exam?sessionId=…` to restore server state. |
+| In-exam presence FPS is low in headless/software GL | Headless Chromium uses SwiftShader software WebGL. `src/liveness/mediapipe.js` detects software renderers and uses the CPU delegate directly (software GPU delegate dropped to ~6 FPS); hardware renderers still try GPU then CPU fallback. Measure real-hardware performance on a machine with a hardware GPU. |
 | Face enrollment returns `422` on a real webcam photo with stub | The stub (`cv-identity` `FACE_EMBEDDER=stub`) does not detect faces (it accepts any decodable image). With `insightface`, `422` means 0 or >1 faces — retake with one centered face. |
 | Liveness verify returns `409` “no active face reference” | Complete M1 face enrollment at `/student/verify` first (or re-enroll if the reference was deactivated). |
 | Liveness challenge returns `410` expired | The challenge TTL (default 120 s) elapsed; the page requests a fresh challenge — restart the check before the TTL expires. |

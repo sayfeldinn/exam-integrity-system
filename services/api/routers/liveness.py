@@ -1,19 +1,30 @@
-"""Exam session bootstrap, one-time liveness challenges and exam-entry
-identity verification orchestration (M2-05/M2-06).
+"""Exam session lifecycle, liveness challenges, exam-entry verification and
+M3 continuous re-verification / presence-event orchestration.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import secrets
 from datetime import timedelta
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Response,
+    UploadFile,
+    status,
+)
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,10 +34,14 @@ from core.crypto import EmbeddingDecryptionError, decrypt_embedding
 from core.database import get_db
 from core.deps import AuthenticatedUser, require_roles
 from core.security import utcnow
+from models.ai_event import AiEvent
 from models.audit_log import AuditLog
 from models.enums import (
+    AiEventSource,
+    AiEventType,
     ExamStatus,
     LivenessAction,
+    PresenceEventType,
     SessionStatus,
     UserRole,
     VerificationStatus,
@@ -43,6 +58,8 @@ from schemas.liveness import (
     ExamSessionResponse,
     LivenessChallengeResponse,
     LivenessProof,
+    PresenceEventRequest,
+    PresenceEventResponse,
 )
 from services.cv_identity import CvIdentityClient, get_cv_identity_client
 from services.face_embedding import (
@@ -59,6 +76,7 @@ router = APIRouter(tags=["liveness"])
 
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 CLOSED_SESSION_STATUSES = {SessionStatus.SUBMITTED, SessionStatus.TERMINATED}
+COOLDOWN_WINDOW = timedelta(minutes=1)
 
 
 def _unprocessable(detail: str) -> HTTPException:
@@ -433,6 +451,14 @@ async def get_latest_identity_verification(
         AuthenticatedUser, Depends(require_roles(UserRole.STUDENT))
     ],
     db: Annotated[AsyncSession, Depends(get_db)],
+    verification_type: Annotated[
+        VerificationType,
+        Query(
+            description=(
+                "Verification type to fetch (default exam_entry; periodic for M3)"
+            )
+        ),
+    ] = VerificationType.EXAM_ENTRY,
 ):
     session = await _load_owned_session(db, session_id, current_user)
     verification = (
@@ -441,7 +467,7 @@ async def get_latest_identity_verification(
             .where(
                 IdentityVerification.exam_session_id == session.id,
                 IdentityVerification.student_user_id == current_user.id,
-                IdentityVerification.verification_type == VerificationType.EXAM_ENTRY,
+                IdentityVerification.verification_type == verification_type,
             )
             .order_by(
                 IdentityVerification.verified_at.desc(),
@@ -454,3 +480,410 @@ async def get_latest_identity_verification(
     if verification is None:
         raise not_found("No identity verification recorded for this session")
     return verification
+
+
+# --- M3 session lifecycle --------------------------------------------------
+
+
+def _add_session_audit(
+    db: AsyncSession,
+    *,
+    actor_user_id: UUID,
+    action: str,
+    session: ExamSession,
+    previous_status: SessionStatus,
+) -> None:
+    db.add(
+        AuditLog(
+            actor_user_id=actor_user_id,
+            action=action,
+            entity_type="exam_session",
+            entity_id=session.id,
+            details={
+                "previous_status": previous_status.value,
+                "status": session.status.value,
+            },
+        )
+    )
+
+
+async def _latest_exam_entry_verification(
+    db: AsyncSession, session_id: UUID, student_user_id: UUID
+) -> IdentityVerification | None:
+    return (
+        await db.execute(
+            select(IdentityVerification)
+            .where(
+                IdentityVerification.exam_session_id == session_id,
+                IdentityVerification.student_user_id == student_user_id,
+                IdentityVerification.verification_type == VerificationType.EXAM_ENTRY,
+            )
+            .order_by(
+                IdentityVerification.verified_at.desc(),
+                IdentityVerification.created_at.desc(),
+                IdentityVerification.id.desc(),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
+@router.post(
+    "/sessions/{session_id}/start",
+    response_model=ExamSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def start_exam_session(
+    session_id: UUID,
+    current_user: Annotated[
+        AuthenticatedUser, Depends(require_roles(UserRole.STUDENT))
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    session = await _load_owned_session(db, session_id, current_user, lock=True)
+    if session.status != SessionStatus.WAITING:
+        raise conflict("Exam session cannot be started from its current state")
+    exam = await db.get(Exam, session.exam_id)
+    if exam is None:
+        raise not_found("Exam not found")
+    if exam.status != ExamStatus.PUBLISHED:
+        raise conflict("Exam is not published")
+    latest = await _latest_exam_entry_verification(db, session.id, current_user.id)
+    if latest is None or latest.status != VerificationStatus.PASSED:
+        raise conflict(
+            "A passed exam-entry identity verification is required before starting"
+        )
+
+    now = utcnow()
+    previous_status = session.status
+    session.status = SessionStatus.IN_PROGRESS
+    session.started_at = now
+    _add_session_audit(
+        db,
+        actor_user_id=current_user.id,
+        action="exam_session_started",
+        session=session,
+        previous_status=previous_status,
+    )
+    await db.commit()
+    await db.refresh(session)
+    return session
+
+
+@router.post(
+    "/sessions/{session_id}/submit",
+    response_model=ExamSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def submit_exam_session(
+    session_id: UUID,
+    current_user: Annotated[
+        AuthenticatedUser, Depends(require_roles(UserRole.STUDENT))
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    session = await _load_owned_session(db, session_id, current_user, lock=True)
+    if session.status != SessionStatus.IN_PROGRESS:
+        raise conflict("Exam session cannot be submitted from its current state")
+
+    now = utcnow()
+    previous_status = session.status
+    session.status = SessionStatus.SUBMITTED
+    session.ended_at = now
+    _add_session_audit(
+        db,
+        actor_user_id=current_user.id,
+        action="exam_session_submitted",
+        session=session,
+        previous_status=previous_status,
+    )
+    await db.commit()
+    await db.refresh(session)
+    return session
+
+
+# --- M3 periodic identity re-verification ----------------------------------
+
+
+@router.post(
+    "/sessions/{session_id}/reverification",
+    response_model=IdentityVerificationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def submit_periodic_reverification(
+    session_id: UUID,
+    file: Annotated[
+        UploadFile, File(description="Re-verification frame (JPEG/PNG/WEBP)")
+    ],
+    current_user: Annotated[
+        AuthenticatedUser, Depends(require_roles(UserRole.STUDENT))
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    cv_client: Annotated[CvIdentityClient, Depends(get_cv_identity_client)],
+):
+    session = await _load_owned_session(db, session_id, current_user, lock=True)
+    if session.status != SessionStatus.IN_PROGRESS:
+        raise conflict("Exam session is not in progress")
+
+    if file.content_type not in ALLOWED_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Unsupported image content type; use JPEG, PNG, or WEBP",
+        )
+    image_bytes = await file.read(settings.FACE_MAX_UPLOAD_BYTES + 1)
+    if len(image_bytes) > settings.FACE_MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=(
+                "Image exceeds the maximum upload size of "
+                f"{settings.FACE_MAX_UPLOAD_BYTES} bytes"
+            ),
+        )
+    try:
+        validate_image_bytes(image_bytes)
+    except InvalidImageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+
+    now = utcnow()
+    if settings.REVERIFICATION_COOLDOWN_SECONDS > 0:
+        latest_periodic = (
+            await db.execute(
+                select(IdentityVerification)
+                .where(
+                    IdentityVerification.exam_session_id == session.id,
+                    IdentityVerification.student_user_id == current_user.id,
+                    IdentityVerification.verification_type == VerificationType.PERIODIC,
+                )
+                .order_by(
+                    IdentityVerification.verified_at.desc(),
+                    IdentityVerification.created_at.desc(),
+                    IdentityVerification.id.desc(),
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if latest_periodic is not None:
+            allowed_at = latest_periodic.verified_at + timedelta(
+                seconds=settings.REVERIFICATION_COOLDOWN_SECONDS
+            )
+            if now < allowed_at:
+                retry_after = max(1, math.ceil((allowed_at - now).total_seconds()))
+                raise conflict(
+                    "Re-verification cooldown active; "
+                    f"retry after {retry_after} seconds"
+                )
+
+    reference = (
+        await db.execute(
+            select(FaceReference).where(
+                FaceReference.student_user_id == current_user.id,
+                FaceReference.is_active.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+    if reference is None:
+        raise conflict("No active face reference; enroll your face first")
+
+    try:
+        embedding_result = await cv_client.extract_embedding(
+            image_bytes,
+            content_type=file.content_type or "image/jpeg",
+            filename=file.filename or "reverification.jpg",
+        )
+    except (NoFaceDetectedError, MultipleFacesDetectedError) as exc:
+        raise _unprocessable(str(exc)) from exc
+    except InvalidImageError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+    except EmbedderUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
+    except FaceEmbeddingError as exc:
+        raise _unprocessable(str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Face verification service returned an invalid embedding",
+        ) from exc
+
+    model_version = embedding_result.model_version
+    if not model_version or len(model_version) > 50:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Face verification service returned an invalid model_version",
+        )
+
+    confidence: Decimal | None = None
+    reason: str | None = None
+    if reference.model_version != model_version:
+        status_value = VerificationStatus.NEEDS_REVIEW
+        reason = "model_version_mismatch"
+    else:
+        try:
+            reference_embedding = decrypt_embedding(reference.embedding_encrypted)
+            similarity = cosine_similarity(
+                embedding_result.embedding, reference_embedding
+            )
+            similarity = max(0.0, min(1.0, similarity))
+            confidence = Decimal(str(round(similarity, 4)))
+            if similarity >= settings.FACE_MATCH_PASS_THRESHOLD:
+                status_value = VerificationStatus.PASSED
+            elif similarity >= settings.FACE_MATCH_REVIEW_THRESHOLD:
+                status_value = VerificationStatus.NEEDS_REVIEW
+                reason = "below_pass_threshold"
+            else:
+                status_value = VerificationStatus.FAILED
+                reason = "below_review_threshold"
+        except (EmbeddingDecryptionError, ValueError):
+            status_value = VerificationStatus.NEEDS_REVIEW
+            confidence = None
+            reason = "reference_incomparable"
+
+    verification = IdentityVerification(
+        id=uuid4(),
+        student_user_id=current_user.id,
+        face_reference_id=reference.id,
+        exam_session_id=session.id,
+        verification_type=VerificationType.PERIODIC,
+        status=status_value,
+        confidence_score=confidence,
+        model_version=model_version,
+        verified_at=now,
+    )
+    db.add(verification)
+    await db.flush()
+    _add_audit(
+        db,
+        actor_user_id=current_user.id,
+        action=f"identity_verification_{status_value.value}",
+        verification=verification,
+        details={
+            "verification_type": VerificationType.PERIODIC.value,
+            "exam_session_id": str(session.id),
+            "reason": reason,
+        },
+    )
+    await db.commit()
+    await db.refresh(verification)
+    return verification
+
+
+# --- M3 face-presence / dropout event ingestion ----------------------------
+
+
+def _presence_response(event: AiEvent) -> PresenceEventResponse:
+    return PresenceEventResponse.model_validate(
+        {
+            "id": event.id,
+            "exam_session_id": event.exam_session_id,
+            "source": event.source,
+            "event_type": PresenceEventType(event.event_type.value),
+            "confidence_score": event.confidence_score,
+            "model_version": event.model_version,
+            "occurred_at": event.occurred_at,
+            "received_at": event.received_at,
+            "idempotency_key": event.idempotency_key,
+        }
+    )
+
+
+@router.post(
+    "/sessions/{session_id}/presence-events",
+    response_model=PresenceEventResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_presence_event(
+    session_id: UUID,
+    payload: PresenceEventRequest,
+    response: Response,
+    current_user: Annotated[
+        AuthenticatedUser, Depends(require_roles(UserRole.STUDENT))
+    ],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    session = await _load_owned_session(db, session_id, current_user, lock=True)
+    if session.status != SessionStatus.IN_PROGRESS:
+        raise conflict("Exam session is not in progress")
+
+    requested_type = AiEventType(payload.event_type.value)
+    existing = (
+        await db.execute(
+            select(AiEvent).where(AiEvent.idempotency_key == payload.idempotency_key)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.exam_session_id != session.id:
+            raise conflict("Idempotency key was already used for another exam session")
+        if (
+            existing.event_type != requested_type
+            or existing.occurred_at != payload.occurred_at
+        ):
+            raise conflict("Idempotency key was already used with a different payload")
+        response.status_code = status.HTTP_200_OK
+        return _presence_response(existing)
+
+    now = utcnow()
+    recent_count = await db.scalar(
+        select(func.count())
+        .select_from(AiEvent)
+        .where(
+            AiEvent.exam_session_id == session.id,
+            AiEvent.source == AiEventSource.CLIENT,
+            AiEvent.received_at >= now - COOLDOWN_WINDOW,
+        )
+    )
+    if (recent_count or 0) >= settings.PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=(
+                "Presence event rate limit exceeded: "
+                f"{settings.PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE} events per minute"
+            ),
+        )
+
+    event = AiEvent(
+        id=uuid4(),
+        exam_session_id=session.id,
+        source=AiEventSource.CLIENT,
+        event_type=requested_type,
+        confidence_score=None,
+        model_version=None,
+        occurred_at=payload.occurred_at,
+        received_at=now,
+        idempotency_key=payload.idempotency_key,
+    )
+    db.add(event)
+    try:
+        await db.commit()
+    except Exception:
+        # A concurrent request on another session may have claimed the same
+        # globally unique idempotency key.
+        await db.rollback()
+        existing = (
+            await db.execute(
+                select(AiEvent).where(
+                    AiEvent.idempotency_key == payload.idempotency_key
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            if existing.exam_session_id != session.id:
+                raise conflict(
+                    "Idempotency key was already used for another exam session"
+                )
+            if (
+                existing.event_type != requested_type
+                or existing.occurred_at != payload.occurred_at
+            ):
+                raise conflict(
+                    "Idempotency key was already used with a different payload"
+                )
+            response.status_code = status.HTTP_200_OK
+            return _presence_response(existing)
+        raise
+    await db.refresh(event)
+    return _presence_response(event)

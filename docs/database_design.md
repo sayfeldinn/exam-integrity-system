@@ -1,8 +1,8 @@
 # AI-Based Online Exam Integrity System: Database Requirements and Design Document
 
-**Version:** 0.1 (draft for team review)
+**Version:** 0.1 (rev 5 — M3 continuous re-verification)
 **Scope:** Database layer only (PostgreSQL): entities, attributes, relationships, decisions, problems, and open questions.
-**Status:** Schema drafted in dbdiagram.io. Not yet migrated. Alembic migrations not started.
+**Status:** Implemented through M3 — 25 domain tables + `alembic_version`, 14 migrations, Alembic head `b3e7c1a4d9f2` (SQLAlchemy models + Alembic migrations in `services/api`; original draft in dbdiagram.io).
 
 ---
 
@@ -262,7 +262,7 @@ GPA is excluded on purpose. It changes over time, so reports store the value at 
 | student_user_id | uuid | NN | FK students.user_id |
 | face_reference_id | uuid | | FK face_references.id. Null for enrollment without a reference yet |
 | exam_session_id | uuid | | FK exam_sessions.id. Null for enrollment checks |
-| verification_type | enum | NN | enrollment, exam_entry |
+| verification_type | enum | NN | enrollment, exam_entry, periodic (M3, migration `b3e7c1a4d9f2`) |
 | status | enum | NN | passed, failed, needs_review |
 | confidence_score | numeric(5,4) | | 0 to 1 (BR-13) |
 | model_version | varchar(50) | | Model that ran this comparison |
@@ -272,6 +272,12 @@ GPA is excluded on purpose. It changes over time, so reports store the value at 
 | created_at | timestamptz | NN | |
 
 The live embedding is **not stored**. Only the result and confidence are stored.
+M3 adds `periodic` to the `verification_type` enum (migration `b3e7c1a4d9f2`, additive,
+no new tables/columns): in-exam re-checks insert rows with `verification_type =
+periodic`, `exam_session_id`, and the active `face_reference_id`; the exam-entry gate
+continues to read only the latest `exam_entry` row. Rejected attempts (validation,
+cooldown, `cv-identity` unavailable) insert no row; every persisted row is paired with
+an `audit_logs` entry holding metadata only (verification type, session ID, reason).
 
 **`liveness_challenges`** (added in M2, migration `a7c4e9b1d2f3`)
 
@@ -435,6 +441,15 @@ Tab switching is **not** a connection event. It is a detection and goes to `ai_e
 | occurred_at | timestamptz | NN | When the event happened |
 | received_at | timestamptz | NN | When the backend got it |
 | idempotency_key | varchar(100) | NN | U. Prevents duplicate rows from retries |
+
+**M3 presence events:** `POST /api/v1/sessions/{id}/presence-events` persists client
+face-presence telemetry into this existing table with `source = client`,
+`event_type = face_absent | multiple_faces` (`face_present` heartbeat is not persisted
+in M3), `confidence_score = null`, `model_version = null`, and the client-supplied
+`occurred_at` + unique `idempotency_key`. Only metadata is accepted/stored — no frames
+or embeddings. Clients retry with the same `idempotency_key`, which returns the
+existing row; a conflicting payload/session or reuse of a key returns `409`. Rate
+limiting is per session over a rolling 60 s window (config, default 30).
 
 **`violations`**
 

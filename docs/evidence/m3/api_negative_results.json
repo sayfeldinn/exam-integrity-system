@@ -1,0 +1,296 @@
+{
+  "run_at": "2027-01-01T14:23:03.419307+00:00",
+  "environment": "local compose (API + cv-identity stub-deterministic-v1 + postgres:16), Linux",
+  "total": 40,
+  "passed": 40,
+  "failed": 0,
+  "results": [
+    {
+      "case": "enrollment final reference",
+      "expected": 201,
+      "status": 201,
+      "pass": true,
+      "detail": "{\"id\":\"93ef7bf9-78b8-422b-a5f2-6f3547110218\",\"student_user_id\":\"70ba9920-dbc6-43f8-b8b9-15c52f1faaf9\",\"model_version\":\"stub-deterministic-v1\",\"is_active\":true,\""
+    },
+    {
+      "case": "enrollment student reference",
+      "expected": 201,
+      "status": 201,
+      "pass": true,
+      "detail": "{\"id\":\"c2253401-d21b-4901-9bef-48f76b127576\",\"student_user_id\":\"3e5464b1-7905-4ce6-9faa-53a130255673\",\"model_version\":\"stub-deterministic-v1\",\"is_active\":true,\""
+    },
+    {
+      "case": "submit waiting session rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session cannot be submitted from its current state\"}"
+    },
+    {
+      "case": "submit waiting own session rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session cannot be submitted from its current state\"}"
+    },
+    {
+      "case": "start foreign session rejected",
+      "expected": 403,
+      "status": 403,
+      "pass": true,
+      "detail": "{\"detail\":\"Not authorized to access this exam session\"}"
+    },
+    {
+      "case": "start unknown session",
+      "expected": 404,
+      "status": 404,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session not found\"}"
+    },
+    {
+      "case": "start malformed uuid",
+      "expected": 422,
+      "status": 422,
+      "pass": true,
+      "detail": "{\"detail\":[{\"type\":\"uuid_parsing\",\"loc\":[\"path\",\"session_id\"],\"msg\":\"Input should be a valid UUID, invalid character: found `n` at 1\",\"input\":\"not-a-uuid\",\"ctx\""
+    },
+    {
+      "case": "start without passed exam_entry rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"A passed exam-entry identity verification is required before starting\"}"
+    },
+    {
+      "case": "start final session -> in_progress + started_at",
+      "expected": 200,
+      "status": 200,
+      "pass": true,
+      "status_value": "in_progress",
+      "has_started_at": true
+    },
+    {
+      "case": "repeated start rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session cannot be started from its current state\"}"
+    },
+    {
+      "case": "start student session -> in_progress",
+      "expected": 200,
+      "status": 200,
+      "pass": true,
+      "detail": "{\"id\":\"5e8f7645-537e-4074-9ea9-8f25acb19207\",\"exam_id\":\"a9c845d1-b9ce-41fa-94a0-619e095cb52d\",\"student_user_id\":\"3e5464b1-7905-4ce6-9faa-53a130255673\",\"status\":"
+    },
+    {
+      "case": "periodic reverification first attempt -> passed",
+      "expected": 201,
+      "status": 201,
+      "pass": true,
+      "verification_type": "periodic",
+      "verification_status": "passed",
+      "confidence_score": 1.0
+    },
+    {
+      "case": "periodic reverification cooldown rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Re-verification cooldown active; retry after 15 seconds\"}"
+    },
+    {
+      "case": "periodic GET returns latest row (type=periodic)",
+      "expected": 200,
+      "status": 200,
+      "pass": true,
+      "unchanged_after_cooldown": true
+    },
+    {
+      "case": "reverification unsupported media type",
+      "expected": 415,
+      "status": 415,
+      "pass": true,
+      "detail": "{\"detail\":\"Unsupported image content type; use JPEG, PNG, or WEBP\"}"
+    },
+    {
+      "case": "reverification corrupt image bytes",
+      "expected": 400,
+      "status": 400,
+      "pass": true,
+      "detail": "{\"detail\":\"Uploaded file is not a valid image\"}"
+    },
+    {
+      "case": "reverification oversized upload",
+      "expected": 413,
+      "status": 413,
+      "pass": true,
+      "detail": "{\"detail\":\"Image exceeds the maximum upload size of 5242880 bytes\"}"
+    },
+    {
+      "case": "reverification on waiting session rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session is not in progress\"}"
+    },
+    {
+      "case": "reverification foreign session rejected",
+      "expected": 403,
+      "status": 403,
+      "pass": true,
+      "detail": "{\"detail\":\"Not authorized to access this exam session\"}"
+    },
+    {
+      "case": "periodic reverification student -> passed",
+      "expected": 201,
+      "status": 201,
+      "pass": true,
+      "detail": "{\"id\":\"eeaffe68-1c72-4205-b392-55ec18176030\",\"student_user_id\":\"3e5464b1-7905-4ce6-9faa-53a130255673\",\"face_reference_id\":\"c2253401-d21b-4901-9bef-48f76b127576\""
+    },
+    {
+      "case": "presence event create face_absent",
+      "expected": 201,
+      "status": 201,
+      "pass": true,
+      "source": "client",
+      "confidence_null": true,
+      "model_version_null": true
+    },
+    {
+      "case": "presence duplicate idempotency key -> 200 existing row",
+      "expected": 200,
+      "status": 200,
+      "pass": true,
+      "same_id": true
+    },
+    {
+      "case": "presence same key different payload -> 409",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Idempotency key was already used with a different payload\"}"
+    },
+    {
+      "case": "presence same key other session -> 409",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Idempotency key was already used for another exam session\"}"
+    },
+    {
+      "case": "presence extra field rejected",
+      "expected": 422,
+      "status": 422,
+      "pass": true,
+      "detail": "{\"detail\":[{\"type\":\"extra_forbidden\",\"loc\":[\"body\",\"image\"],\"msg\":\"Extra inputs are not permitted\",\"input\":\"data:image/jpeg;base64,AAAA\"}]}"
+    },
+    {
+      "case": "presence naive timestamp rejected",
+      "expected": 422,
+      "status": 422,
+      "pass": true,
+      "detail": "{\"detail\":[{\"type\":\"value_error\",\"loc\":[\"body\",\"occurred_at\"],\"msg\":\"Value error, datetime must include a timezone offset\",\"input\":\"2027-01-01T12:00:00\",\"ctx\":{"
+    },
+    {
+      "case": "presence blank idempotency key rejected",
+      "expected": 422,
+      "status": 422,
+      "pass": true,
+      "detail": "{\"detail\":[{\"type\":\"value_error\",\"loc\":[\"body\",\"idempotency_key\"],\"msg\":\"Value error, idempotency_key must not be blank\",\"input\":\"   \",\"ctx\":{\"error\":{}}}]}"
+    },
+    {
+      "case": "presence waiting session rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session is not in progress\"}"
+    },
+    {
+      "case": "presence foreign session rejected",
+      "expected": 403,
+      "status": 403,
+      "pass": true,
+      "detail": "{\"detail\":\"Not authorized to access this exam session\"}"
+    },
+    {
+      "case": "presence unknown session",
+      "expected": 404,
+      "status": 404,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session not found\"}"
+    },
+    {
+      "case": "presence rate limit 30/min -> 429",
+      "expected": 429,
+      "status": 429,
+      "pass": true,
+      "detail": "{\"detail\":\"Presence event rate limit exceeded: 30 events per minute\"}",
+      "created_before_429": 29
+    },
+    {
+      "case": "reverification with cv-identity stopped -> 503",
+      "expected": 503,
+      "status": 503,
+      "pass": true,
+      "detail": "{\"detail\":\"Face verification service is temporarily unavailable; try again later\"}"
+    },
+    {
+      "case": "cv-identity restart healthy",
+      "expected": 200,
+      "status": 200,
+      "pass": true
+    },
+    {
+      "case": "retry after 503 (no cooldown consumed) -> 201 passed",
+      "expected": 201,
+      "status": 201,
+      "pass": true,
+      "detail": "{\"id\":\"26b5e6d5-e0d2-451e-a556-f05019949f7c\",\"student_user_id\":\"3e5464b1-7905-4ce6-9faa-53a130255673\",\"face_reference_id\":\"c2253401-d21b-4901-9bef-48f76b127576\""
+    },
+    {
+      "case": "periodic reverification different frame -> failed (<0.45)",
+      "expected": 201,
+      "status": 201,
+      "pass": true,
+      "verification_status": "failed",
+      "confidence_score": 0.0255
+    },
+    {
+      "case": "submit final session -> submitted + ended_at",
+      "expected": 200,
+      "status": 200,
+      "pass": true,
+      "status_value": "submitted",
+      "has_ended_at": true
+    },
+    {
+      "case": "repeated submit rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session cannot be submitted from its current state\"}"
+    },
+    {
+      "case": "reverification after submit rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session is not in progress\"}"
+    },
+    {
+      "case": "presence after submit rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session is not in progress\"}"
+    },
+    {
+      "case": "start after submit rejected",
+      "expected": 409,
+      "status": 409,
+      "pass": true,
+      "detail": "{\"detail\":\"Exam session cannot be started from its current state\"}"
+    }
+  ]
+}

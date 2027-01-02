@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     # --- Identity ---
     PROJECT_NAME: str = "Exam Integrity System API"
-    API_VERSION: str = "0.4.0"
+    API_VERSION: str = "0.5.0"
 
     # --- Postgres -------------------------------------------------------
     # Individual vars (used by docker-compose / Alembic in M0-18).
@@ -63,6 +63,16 @@ class Settings(BaseSettings):
     # Number of randomized actions drawn without replacement per challenge.
     LIVENESS_ACTION_COUNT: int = 2
 
+    # --- Continuous re-verification & presence events (M3) ---------------
+    # Client polling interval + jitter (seconds) mirrored by the web client;
+    # the API exposes no policy endpoint, these document the contract policy.
+    REVERIFICATION_INTERVAL_SECONDS: int = 180
+    REVERIFICATION_JITTER_SECONDS: int = 30
+    # Server-enforced floor between persisted periodic verification rows.
+    REVERIFICATION_COOLDOWN_SECONDS: int = 15
+    # Per-session presence-event rate limit (rolling 60 s window).
+    PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE: int = 30
+
     # --- CORS -----------------------------------------------------------
     # Comma-separated origins, e.g. "http://localhost:5173,https://staging.example.com"
     # Use cors_origins_list property for CORSMiddleware (M0-16).
@@ -104,6 +114,42 @@ class Settings(BaseSettings):
     def validate_cv_timeout(cls, value: float) -> float:
         if value <= 0 or value > 120:
             raise ValueError("CV_IDENTITY_TIMEOUT_SECONDS must be between 0 and 120")
+        return value
+
+    @field_validator("REVERIFICATION_INTERVAL_SECONDS")
+    @classmethod
+    def validate_reverification_interval(cls, value: int) -> int:
+        if value < 30 or value > 3600:
+            raise ValueError(
+                "REVERIFICATION_INTERVAL_SECONDS must be between 30 and 3600 seconds"
+            )
+        return value
+
+    @field_validator("REVERIFICATION_JITTER_SECONDS")
+    @classmethod
+    def validate_reverification_jitter(cls, value: int) -> int:
+        if value < 0 or value > 300:
+            raise ValueError(
+                "REVERIFICATION_JITTER_SECONDS must be between 0 and 300 seconds"
+            )
+        return value
+
+    @field_validator("REVERIFICATION_COOLDOWN_SECONDS")
+    @classmethod
+    def validate_reverification_cooldown(cls, value: int) -> int:
+        if value < 0 or value > 600:
+            raise ValueError(
+                "REVERIFICATION_COOLDOWN_SECONDS must be between 0 and 600 seconds"
+            )
+        return value
+
+    @field_validator("PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE")
+    @classmethod
+    def validate_presence_rate_limit(cls, value: int) -> int:
+        if value < 1 or value > 300:
+            raise ValueError(
+                "PRESENCE_EVENT_RATE_LIMIT_PER_MINUTE must be between 1 and 300"
+            )
         return value
 
     @property

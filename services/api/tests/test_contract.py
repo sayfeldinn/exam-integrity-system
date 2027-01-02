@@ -32,7 +32,14 @@ def _schema() -> dict:
 
 def test_openapi_contract_version_and_health_shape():
     schema = _schema()
-    assert schema["info"]["version"] == "0.4.0"
+    assert schema["info"]["version"] == "0.5.0"
+    for path, method in (
+        ("/api/v1/sessions/{session_id}/start", "post"),
+        ("/api/v1/sessions/{session_id}/submit", "post"),
+        ("/api/v1/sessions/{session_id}/reverification", "post"),
+        ("/api/v1/sessions/{session_id}/presence-events", "post"),
+    ):
+        assert method in schema["paths"][path]
 
     health = schema["paths"]["/api/v1/health"]["get"]
     assert health["responses"]["200"]["description"] != ""
@@ -141,12 +148,12 @@ def test_export_openapi_script_is_valid_json_and_matches_app():
         check=True,
     )
     exported = json.loads(result.stdout)
-    assert exported["info"]["version"] == "0.4.0"
+    assert exported["info"]["version"] == "0.5.0"
     assert set(exported["paths"]) == set(app.openapi()["paths"])
 
 
 def test_openapi_contract_doc_version_bumped():
     repo_root = Path(__file__).resolve().parents[3]
     contract = (repo_root / "docs" / "API_CONTRACT.md").read_text(encoding="utf-8")
-    assert "v0.4.0" in contract
-    assert "0.4.0" in contract
+    assert "v0.5.0" in contract
+    assert "0.5.0" in contract
