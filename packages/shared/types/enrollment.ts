@@ -3,7 +3,7 @@ import type { StudentProfileResponse, StudentProfileUpdate } from "./user";
 
 export type { StudentProfileResponse, StudentProfileUpdate };
 
-export type VerificationType = "enrollment" | "exam_entry";
+export type VerificationType = "enrollment" | "exam_entry" | "periodic";
 export type VerificationStatus = "passed" | "failed" | "needs_review";
 
 export interface StudentExamItem {

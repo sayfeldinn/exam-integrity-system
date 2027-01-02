@@ -1,0 +1,4 @@
+# M3-01 continuous verification research spike — pinned runtime.
+# The reference simulation uses only Python 3.11 standard library modules;
+# no third-party or heavy ML dependencies are installed or required here.
+# Python: 3.11.8 (matches services/api/.python-version)

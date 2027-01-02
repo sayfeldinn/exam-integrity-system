@@ -1,5 +1,8 @@
 # M3 Implementation Plan — Continuous Re-verification (Drafted at M2 Close)
 
+> **Status: COMPLETE** — released `v0.4.0` (2027-01-01); all 12 issues
+> (`#100`–`#111`) closed. Validation evidence: [`M3_VALIDATION.md`](./M3_VALIDATION.md).
+
 > Scope: **M3 — Continuous Re-verification** (Weeks 7–8). With pre-exam liveness
 > complete in M2, M3 keeps identity verified **during an active exam session**:
 > the API gains the session lifecycle (`waiting → in_progress → submitted`),
@@ -23,42 +26,42 @@
 
 ## Definition of Done for M3
 
-- [ ] Continuous re-verification cadence, face-presence/dropout thresholds
+- [x] Continuous re-verification cadence, face-presence/dropout thresholds
       (`T_loss`), and failure policy validated in `research/continuous_verification/`
       and documented (privacy, performance, spoofing limits)
-- [ ] Schema + contract v0.5.0: migration on `a7c4e9b1d2f3` adds `periodic` to
+- [x] Schema + contract v0.5.0: migration on `a7c4e9b1d2f3` adds `periodic` to
       `verification_type` (re-verification rows); session lifecycle and presence
       event shapes documented; `packages/shared` types/enums + enum/OpenAPI
       parity checks updated; `docs/database_design.md` updated
-- [ ] API session lifecycle: `POST /api/v1/sessions/{id}/start` (only with a
+- [x] API session lifecycle: `POST /api/v1/sessions/{id}/start` (only with a
       passed `exam_entry` verification; `waiting → in_progress`, sets
       `started_at`) and `POST /api/v1/sessions/{id}/submit`
       (`in_progress → submitted`, sets `ended_at`), with RBAC, state-conflict
       errors, and tests
-- [ ] API periodic identity re-verification (`POST /api/v1/sessions/{id}/reverification`):
+- [x] API periodic identity re-verification (`POST /api/v1/sessions/{id}/reverification`):
       owning student on an `in_progress` session submits a frame; API delegates
       embedding to `cv-identity` (`/api/v1/embedding`), compares against the
       active encrypted reference (0.60 pass / 0.45 review), persists a
       `periodic` `identity_verifications` row + audit log, enforces cooldown,
       never stores/logs frames or embeddings
-- [ ] API face-presence/dropout ingestion (`POST /api/v1/sessions/{id}/presence-events`)
+- [x] API face-presence/dropout ingestion (`POST /api/v1/sessions/{id}/presence-events`)
       records face-present/dropout/multiple-face events (idempotent, active
       session only, no raw frames) using existing detection events; `face_loss`
       after `T_loss` threshold is documented and emitted client-side
-- [ ] Web exam screen monitors face presence via MediaPipe Face Landmarker
+- [x] Web exam screen monitors face presence via MediaPipe Face Landmarker
       during an active session, shows face-loss / multiple-face warnings, and
       cleans up camera tracks on submit/logout
-- [ ] Web periodic re-verification prompts on schedule with jitter, captures the
+- [x] Web periodic re-verification prompts on schedule with jitter, captures the
       final frame, submits to the API, and handles passed / needs_review /
       failed / retry / 503 / expired-session states accessibly; reload restores
       active session + verification state
-- [ ] Tests + CI green: API pytest (lifecycle, re-verification, presence events,
+- [x] Tests + CI green: API pytest (lifecycle, re-verification, presence events,
       contract/migration, RBAC negatives), cv-identity tests, web
       lint/prettier/build; required checks updated if a job context changes
-- [ ] NFR-1/NFR-2 re-measured for periodic re-check + presence monitor;
+- [x] NFR-1/NFR-2 re-measured for periodic re-check + presence monitor;
       negative/privacy checks confirm no frames/embeddings in DB or logs;
       Windows/macOS + real-webcam + real-InsightFace gaps stated explicitly
-- [ ] `docs/ONBOARDING.md` / `docs/PROGRESS_LOG.md` (dated entry) /
+- [x] `docs/ONBOARDING.md` / `docs/PROGRESS_LOG.md` (dated entry) /
       `docs/supervisor-log.md` / `docs/milestones/README.md` / `BOARD.md`
       updated; PR `develop → main` squash-merged and tagged `v0.4.0`; M3
       milestone closed; M4 issues drafted; board cleaned up
@@ -131,7 +134,7 @@
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
 | 1 | Re-verification frequency too high interrupts exams / too low misses substitution | Medium | Medium | Research cadence + jitter (M3-01); configurable interval; server cooldown; pre-check notice |
-| 2 | Camera/MediaPipe loop alongside exam UI hurts client performance (NFR-2) | Medium | Medium | Reuse one landmarker instance; throttled detection loop (25 FPS cap); face presence sampling cheaper than full challenge; measure on available hardware + document gaps |
+| 2 | Camera/MediaPipe loop alongside exam UI hurts client performance (NFR-2) | Medium | Medium | Reuse one landmarker instance; throttled detection loop (20 FPS cap); face presence sampling cheaper than full challenge; software-renderer GPU-delegate skip; measure on available hardware + document gaps |
 | 3 | False face-loss alerts from lighting/glasses/head turns | Medium | Medium | Hysteresis + `T_loss` (~5 s) + warning-only UX in M3; threshold tuning documented; event idempotency |
 | 4 | Re-verification rows mistaken for exam-entry gate | Low | High | Separate `periodic` verification type; gate only reads latest `exam_entry` passed row; contract/tests enforce |
 | 5 | Same-person photo/recorded replay during periodic check | Medium | High | Server-side single-face check + embedding match; randomized jitter; document residual client-trust limitation |
@@ -141,16 +144,16 @@
 
 ## Exit Checklist (paste into M3 milestone description)
 
-- [ ] All Definition of Done items checked
-- [ ] `alembic current` == head on fresh `docker compose down -v && up --build`; enum migration documented in `database_design.md`
-- [ ] All CI jobs green (including cv-identity); required checks updated if needed
-- [ ] Browser E2E on Linux (start session → monitor → periodic re-verification → submit), reload restore, failure/retry paths verified; gaps (real webcam, Windows/macOS) stated
-- [ ] NFR-1/NFR-2 evidence in `docs/milestones/M3_VALIDATION.md`; privacy/log scan clean
-- [ ] `docs/API_CONTRACT.md` v0.5.0 frozen; `packages/shared` parity; OpenAPI valid
-- [ ] `PROGRESS_LOG.md` dated M3 entry; `supervisor-log.md` updated
-- [ ] PR `develop → main` squash-merged, tag `v0.4.0`, M3 milestone closed
-- [ ] M4 issues drafted and tagged to `M4 - Suspicious Activity Detection`
-- [ ] Retro held; board cleaned up
+- [x] All Definition of Done items checked
+- [x] `alembic current` == head on fresh `docker compose down -v && up --build`; enum migration documented in `database_design.md`
+- [x] All CI jobs green (including cv-identity); required checks updated if needed
+- [x] Browser E2E on Linux (start session → monitor → periodic re-verification → submit), reload restore, failure/retry paths verified; gaps (real webcam, Windows/macOS) stated
+- [x] NFR-1/NFR-2 evidence in `docs/milestones/M3_VALIDATION.md`; privacy/log scan clean
+- [x] `docs/API_CONTRACT.md` v0.5.0 frozen; `packages/shared` parity; OpenAPI valid
+- [x] `PROGRESS_LOG.md` dated M3 entry; `supervisor-log.md` updated
+- [x] PR `develop → main` squash-merged, tag `v0.4.0`, M3 milestone closed
+- [x] M4 issues drafted and tagged to `M4 - Suspicious Activity Detection`
+- [x] Retro held; board cleaned up
 
 ---
 
@@ -160,3 +163,5 @@
 - Database design: `docs/database_design.md` §7.2 (`identity_verifications`), §7.5 (`exam_sessions`), detection tables (`ai_events`)
 - API contract: `docs/API_CONTRACT.md` v0.4.0 (frozen at M2 close; bumped in M3-02)
 - M2 plan + validation: `docs/milestones/M2_IMPLEMENTATION_PLAN.md`, `docs/milestones/M2_VALIDATION.md`
+- M3 validation + evidence: `docs/milestones/M3_VALIDATION.md`, `docs/evidence/m3/`
+- M4 plan: `docs/milestones/M4_IMPLEMENTATION_PLAN.md`

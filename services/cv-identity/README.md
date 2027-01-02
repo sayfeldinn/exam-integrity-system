@@ -19,9 +19,42 @@ If the proof fails it returns `200` with `liveness_passed: false`, a
 machine-readable `reason` code, and `embedding: null`. If the proof passes it
 validates the frame (exactly one face) and returns the embedding.
 
-Errors: `400` invalid image bytes, `413` oversized, `415` unsupported content
-type, `422` malformed proof/actions or zero/multiple faces, `503` optional
-InsightFace/ONNX dependencies unavailable, `500` invalid vector.
+### Periodic re-verification reuse (M3-06)
+
+`POST /api/v1/embedding` is the single embedding path used by **both** M1/M2
+enrollment/exam-entry and M3 in-exam periodic re-verification
+(`POST /api/v1/sessions/{id}/reverification` in the API). No M3-specific model
+path or dependency is added.
+
+- **Request:** one `file` part, `image/jpeg`, `image/jpg`, `image/png`, or
+  `image/webp`; non-empty decodable image no larger than `FACE_MAX_UPLOAD_BYTES`
+  (default 5 MB). The image is validated and processed strictly in memory for
+  that request; nothing is written to disk or persisted.
+- **Response (200):** `{ "embedding": [512 finite floats], "model_version":
+  string ≤ 50 chars, "dimension": 512 }`. `model_version` is stable per process
+  for the configured embedder (`stub-deterministic-v1` locally/CI,
+  `insightface-buffalo_l-v1` for production). The API stores only
+  `model_version` on `identity_verifications` and compares embeddings only when
+  the reference's `model_version` matches; mismatch routes to `needs_review`.
+- **Errors:** `400` corrupt/empty/unsupported image bytes; `413` oversized;
+  `415` unsupported content type; `422` `No face detected ...` / `Multiple
+  faces detected ...` (exactly one face required) or generic embedder rejection;
+  `503` optional InsightFace/ONNX dependencies unavailable or lazy model load
+  failure; `500` embedder returned an invalid/non-finite vector (details never
+  include vector values). The API HTTP client maps `503`, 5xx, timeouts, and
+  connection failures to `EmbedderUnavailableError` → API `503`, maps `400`/
+  `413`/`415` → `400`, and maps `422` message substrings (`no face`, `multiple
+  faces`) to the corresponding API `422` error. Timeout is controlled by the
+  API's `CV_IDENTITY_TIMEOUT_SECONDS` (default 10 s).
+- **Lazy model / no cross-request state:** `InsightFaceEmbedder` is constructed
+  once per process (cached) and imports/loads `insightface` + `buffalo_l` only
+  on the first extraction call; each request validates and processes its own
+  image bytes in a thread-pool call. Repeated/rapid calls are stateless and
+  return identical vectors for identical images (covered by
+  `test_embedding_repeated_and_rapid_calls_are_stateless_and_version_consistent`).
+- **Testing:** the deterministic stub exercises the same validation/error
+  contract as production; the real InsightFace model path remains a documented
+  validation gap (no model weights in CI/image).
 
 ## Environment
 
@@ -44,7 +77,7 @@ import; documented gap — validate with a real model mount before production).
 ```bash
 cd services/cv-identity
 uv sync --frozen
-FACE_EMBEDDER=stub uv run pytest -q          # 30 tests (stub, no model/network)
+FACE_EMBEDDER=stub uv run pytest -q          # 34 tests (stub, no model/network)
 FACE_EMBEDDER=stub uv run uvicorn main:app --reload --port 8001
 curl http://localhost:8001/health
 ```
@@ -64,4 +97,13 @@ Docker build for a real-model deployment: `docker build --build-arg UV_EXTRA=ml
   MediaPipe Face Landmarker landmarks. A modified/malicious client can forge
   action timestamps. Mitigations in M2 are randomized one-time challenges with
   expiry, server-side single-face check, and encrypted-reference face matching;
-  passive/deepfake liveness detection remains future hardening.
+  passive/deepfake liveness detection remains future hardening. M3 periodic
+  re-verification compares a submitted frame embedding against the encrypted
+  reference and enforces server cooldown, but a modified client can still send
+  a replayed/photo frame or skip prompts — server-initiated sampling remains
+  future work.
+- **Real InsightFace gap:** stub-mode tests verify the HTTP/error/model_version
+  contract and per-request isolation, but real `insightface` weights/GPU/CPU
+  latency and model-version behavior are not exercised in CI or local M3
+  validation; validate with optional ML extras and mounted weights before
+  production.

@@ -69,9 +69,15 @@ class RiskBand(str, Enum):
     HIGH = "high"
 
 
+class PresenceEventType(str, Enum):
+    FACE_ABSENT = "face_absent"
+    MULTIPLE_FACES = "multiple_faces"
+
+
 class VerificationType(str, Enum):
     ENROLLMENT = "enrollment"
     EXAM_ENTRY = "exam_entry"
+    PERIODIC = "periodic"
 
 
 class VerificationStatus(str, Enum):

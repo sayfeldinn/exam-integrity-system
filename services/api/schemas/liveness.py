@@ -1,13 +1,29 @@
-"""Exam-session bootstrap, liveness challenge and proof schemas (M2-02)."""
+"""Exam-session bootstrap, liveness challenge and M3 schemas.
+
+M3 adds session lifecycle shapes (reusing ``ExamSessionResponse``), periodic
+re-verification (reusing ``IdentityVerificationResponse`` with
+``verification_type="periodic"``) and presence-event request/response schemas.
+"""
 
 from __future__ import annotations
 
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
-from models.enums import LivenessAction, SessionStatus
+from models.enums import (
+    AiEventSource,
+    LivenessAction,
+    PresenceEventType,
+    SessionStatus,
+)
 
 
 def _require_tz(value: datetime) -> datetime:
@@ -17,7 +33,7 @@ def _require_tz(value: datetime) -> datetime:
 
 
 class ExamSessionResponse(BaseModel):
-    """Exam session row returned by the pre-exam bootstrap endpoint."""
+    """Exam session row returned by session bootstrap/lifecycle endpoints."""
 
     model_config = ConfigDict(
         from_attributes=True,
@@ -131,3 +147,55 @@ class LivenessProof(BaseModel):
         if self.completed_at < last:
             raise ValueError("completed_at must not precede the last action event")
         return self
+
+
+class PresenceEventRequest(BaseModel):
+    """Client-observed face presence/dropout event for an active session.
+
+    No frames or embeddings are accepted (``extra="forbid"``). The event is
+    persisted into the existing ``ai_events`` row with source ``client``.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "event_type": "face_absent",
+                "occurred_at": "2027-01-01T12:05:10Z",
+                "idempotency_key": "presence-3fa85f64-face_absent-1767269110",
+            }
+        },
+    )
+
+    event_type: PresenceEventType
+    occurred_at: datetime
+    idempotency_key: str = Field(min_length=1, max_length=100)
+
+    @field_validator("occurred_at")
+    @classmethod
+    def validate_tz(cls, value: datetime) -> datetime:
+        return _require_tz(value)
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def validate_idempotency_key(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("idempotency_key must not be blank")
+        return value
+
+
+class PresenceEventResponse(BaseModel):
+    """Persisted presence event (subset/shape of ``ai_events``)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    exam_session_id: UUID
+    source: AiEventSource
+    event_type: PresenceEventType
+    confidence_score: float | None
+    model_version: str | None
+    occurred_at: datetime
+    received_at: datetime
+    idempotency_key: str

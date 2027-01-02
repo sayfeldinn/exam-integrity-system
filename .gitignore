@@ -31,6 +31,7 @@ ENV/
 .conda/
 pip-log.txt
 *.log
+!docs/evidence/**/*.log
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/

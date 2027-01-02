@@ -1,0 +1,189 @@
+{
+  "run_at": "2027-01-01T14:37:20.039337+00:00",
+  "environment": "local docker compose: postgres:16-alpine + api + cv-identity (stub) + web",
+  "migration_head": "b3e7c1a4d9f2",
+  "schema": {
+    "table_count_including_alembic": 26,
+    "domain_table_count": 25,
+    "domain_tables": [
+      "ai_events",
+      "audit_logs",
+      "connection_events",
+      "course_enrollments",
+      "course_instructors",
+      "courses",
+      "exam_enrollments",
+      "exam_sessions",
+      "exams",
+      "face_references",
+      "identity_verifications",
+      "incident_reports",
+      "liveness_challenges",
+      "notifications",
+      "proctor_assignments",
+      "recordings",
+      "refresh_tokens",
+      "risk_snapshots",
+      "risk_weights",
+      "students",
+      "user_roles",
+      "users",
+      "violation_clips",
+      "violation_events",
+      "violations"
+    ],
+    "sensitive_or_binary_columns": [
+      {
+        "table": "face_references",
+        "column": "embedding_encrypted",
+        "data_type": "bytea"
+      },
+      {
+        "table": "violation_clips",
+        "column": "recording_id",
+        "data_type": "uuid"
+      }
+    ],
+    "sensitive_columns_only_expected": true,
+    "key_table_columns": {
+      "identity_verifications": [
+        "id",
+        "student_user_id",
+        "face_reference_id",
+        "exam_session_id",
+        "verification_type",
+        "status",
+        "confidence_score",
+        "model_version",
+        "verified_at",
+        "reviewed_by",
+        "reviewed_at",
+        "created_at"
+      ],
+      "ai_events": [
+        "id",
+        "exam_session_id",
+        "source",
+        "event_type",
+        "confidence_score",
+        "model_version",
+        "occurred_at",
+        "received_at",
+        "idempotency_key"
+      ],
+      "audit_logs": [
+        "id",
+        "actor_user_id",
+        "action",
+        "entity_type",
+        "entity_id",
+        "metadata",
+        "ip_address",
+        "created_at"
+      ],
+      "liveness_challenges": [
+        "id",
+        "exam_session_id",
+        "student_user_id",
+        "actions",
+        "issued_at",
+        "expires_at",
+        "consumed_at",
+        "invalidated_at",
+        "created_at"
+      ]
+    }
+  },
+  "content_scan": {
+    "pattern": "(data:image|/9j/|iVBORw0KGgo|base64[,:]|JFIF)",
+    "long_base64_pattern": "[A-Za-z0-9+/]{200,}={0,2}",
+    "text_columns_scanned": 27,
+    "matches": [],
+    "clean": true
+  },
+  "audit": {
+    "periodic_verifications": 37,
+    "periodic_unpaired": 0,
+    "audit_metadata_keys": [
+      "challenge_id",
+      "exam_session_id",
+      "previous_status",
+      "reason",
+      "status",
+      "verification_type"
+    ],
+    "lifecycle_audits": {
+      "exam_session_started": 5,
+      "exam_session_submitted": 2
+    },
+    "append_only_trigger_present": true
+  },
+  "verifications_by_type_status": [
+    {
+      "verification_type": "enrollment",
+      "status": "failed",
+      "count": 4
+    },
+    {
+      "verification_type": "enrollment",
+      "status": "passed",
+      "count": 9
+    },
+    {
+      "verification_type": "exam_entry",
+      "status": "failed",
+      "count": 3
+    },
+    {
+      "verification_type": "exam_entry",
+      "status": "passed",
+      "count": 129
+    },
+    {
+      "verification_type": "periodic",
+      "status": "failed",
+      "count": 2
+    },
+    {
+      "verification_type": "periodic",
+      "status": "passed",
+      "count": 35
+    }
+  ],
+  "presence_events": {
+    "rows": [
+      {
+        "event_type": "face_absent",
+        "source": "client",
+        "count": 17,
+        "null_confidence": 17,
+        "null_model_version": 17,
+        "distinct_keys": 17
+      },
+      {
+        "event_type": "multiple_faces",
+        "source": "client",
+        "count": 14,
+        "null_confidence": 14,
+        "null_model_version": 14,
+        "distinct_keys": 14
+      }
+    ],
+    "all_null_confidence_and_model_version": true,
+    "idempotency_keys_unique": true
+  },
+  "api_manifest": {
+    "heavy_ml_dependency_matches": [],
+    "decoupled": true
+  },
+  "logs": [
+    {
+      "target": "api+cv-identity+web",
+      "chars_scanned": 39367,
+      "payload_marker_matches": [],
+      "long_base64_like_runs": 0,
+      "clean": true
+    }
+  ],
+  "overall_clean": true
+}

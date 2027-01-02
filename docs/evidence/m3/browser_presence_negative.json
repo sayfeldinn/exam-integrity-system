@@ -1,0 +1,69 @@
+{
+  "runAt": "2027-01-01T14:36:08.068Z",
+  "sessionId": "5a858312-20ce-451d-b3a5-d7f5d5406a3b",
+  "student": "m2.fresh@example.edu",
+  "inputVideo": "fake_blank.y4m (640x480@25fps solid gray, no face)",
+  "checks": [
+    {
+      "name": "presence monitor reports No face on blank camera",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "face_absent warning strip appears after ~T_loss (5 s) with role=alert",
+      "pass": true,
+      "detail": "5921 ms, role=alert, text=\"Face not visible — please return to the camera.\""
+    },
+    {
+      "name": "presence event posted to API as 201 face_absent client telemetry",
+      "pass": true,
+      "detail": "HTTP 201 id=f07d927b-6483-4704-8745-466f6788e28c key=presence-5a858312-20ce-451d-b3a5-d7f5d5406a3b-face_absent-1798814174284-0"
+    },
+    {
+      "name": "metrics confirm zero faces detected by MediaPipe on blank camera",
+      "pass": true,
+      "detail": "detects=96 faceFrames=0"
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "no unexpected console errors",
+      "pass": true,
+      "detail": "[]"
+    }
+  ],
+  "warning": {
+    "elapsed_to_warning_ms": 5921,
+    "text": "Face not visible — please return to the camera.",
+    "role": "alert"
+  },
+  "presence_event": {
+    "status": 201,
+    "body": {
+      "id": "f07d927b-6483-4704-8745-466f6788e28c",
+      "exam_session_id": "5a858312-20ce-451d-b3a5-d7f5d5406a3b",
+      "source": "client",
+      "event_type": "face_absent",
+      "confidence_score": null,
+      "model_version": null,
+      "occurred_at": "2027-01-01T14:36:14.284000Z",
+      "received_at": "2027-01-01T14:36:14.310056Z",
+      "idempotency_key": "presence-5a858312-20ce-451d-b3a5-d7f5d5406a3b-face_absent-1798814174284-0"
+    }
+  },
+  "metrics": {
+    "startedAt": 55.09999999962747,
+    "frames": 319,
+    "detects": 96,
+    "faceFrames": 0,
+    "lastFaceCount": 0,
+    "lastWarning": "face_absent"
+  },
+  "pageErrors": [],
+  "consoleErrors": [],
+  "passed": 6,
+  "failed": 0
+}

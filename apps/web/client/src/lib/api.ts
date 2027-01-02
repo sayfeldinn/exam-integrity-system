@@ -1,5 +1,5 @@
 /**
- * Typed API client for the Exam Integrity System backend (contract v0.4.0).
+ * Typed API client for the Exam Integrity System backend (contract v0.5.0).
  *
  * Consumes the frozen contract (docs/API_CONTRACT.md) and the canonical shared
  * types (packages/shared/types) — type-only imports, so the existing JSX app
@@ -77,6 +77,9 @@ export type {
   LivenessEvent,
   LivenessProof,
   LivenessChallenge,
+  PresenceEventType,
+  PresenceEventRequest,
+  PresenceEventResponse,
 } from '../../../../../packages/shared/types/liveness';
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
@@ -367,9 +370,48 @@ export function createLivenessChallenge(sessionId: string): Promise<LivenessChal
 export function getIdentityVerification(
   sessionId: string,
   signal?: AbortSignal,
+  verificationType: 'exam_entry' | 'periodic' = 'exam_entry',
 ): Promise<IdentityVerification> {
-  return request<IdentityVerification>(`/api/v1/sessions/${sessionId}/identity-verification`, {
-    signal,
+  const query =
+    verificationType && verificationType !== 'exam_entry'
+      ? `?verification_type=${encodeURIComponent(verificationType)}`
+      : '';
+  return request<IdentityVerification>(
+    `/api/v1/sessions/${sessionId}/identity-verification${query}`,
+    { signal },
+  );
+}
+
+// --- Session lifecycle & continuous re-verification (M3) --------------------
+
+export function startExamSession(sessionId: string): Promise<ExamSession> {
+  return request<ExamSession>(`/api/v1/sessions/${sessionId}/start`, { method: 'POST' });
+}
+
+export function submitExamSession(sessionId: string): Promise<ExamSession> {
+  return request<ExamSession>(`/api/v1/sessions/${sessionId}/submit`, { method: 'POST' });
+}
+
+export function submitPeriodicReverification(
+  sessionId: string,
+  file: Blob,
+  filename = 'recheck.jpg',
+): Promise<IdentityVerification> {
+  const form = new FormData();
+  form.append('file', file, filename);
+  return request<IdentityVerification>(`/api/v1/sessions/${sessionId}/reverification`, {
+    method: 'POST',
+    formData: form,
+  });
+}
+
+export function createPresenceEvent(
+  sessionId: string,
+  payload: PresenceEventRequest,
+): Promise<PresenceEventResponse> {
+  return request<PresenceEventResponse>(`/api/v1/sessions/${sessionId}/presence-events`, {
+    method: 'POST',
+    body: payload,
   });
 }
 

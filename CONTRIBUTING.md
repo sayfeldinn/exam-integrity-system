@@ -62,7 +62,7 @@ Target: `main` via `Settings → Rules → Rulesets` (not legacy `Settings → B
 | Require at least 1 approval | **On** (approval by sayfeldinn; `require_last_push_approval` on) |
 | Dismiss stale approvals when new commits are pushed | **On** |
 | Require conversation resolution before merging | **On** |
-| Require status checks + branches up-to-date | **On** — contexts: `api (ruff · black · compile · alembic)`, `api-tests (pytest)`, `compose config validates`, `web (lint · build)` |
+| Require status checks + branches up-to-date | **On** — contexts: `api (ruff · black · compile · alembic)`, `api-tests (pytest)`, `cv-identity (ruff · black · pytest)`, `compose config validates`, `web (lint · build)` |
 | Allowed merge methods | **Squash only** |
 | Bypass | Only repository `Admin` (sayfeldinn), mode **For pull requests only** |
 
@@ -71,7 +71,8 @@ Target: `main` via `Settings → Rules → Rulesets` (not legacy `Settings → B
 Target: `refs/tags/v*` — restricts creation, update, deletion, force-update.
 Bypass: repository `Admin` only (mode `always`). All tags follow
 `v{MAJOR}.{MINOR}.{PATCH}` (`v0.0.x` checkpoints, `v0.1.0` = M0 release,
-`v0.2.0` = M1 release, `v1.0.0` = defense).
+`v0.2.0` = M1 release, `v0.3.0` = M2 release, `v0.4.0` = M3 release,
+`v1.0.0` = defense).
 
 ### Permissions
 

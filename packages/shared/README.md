@@ -17,19 +17,24 @@ packages/shared/
     course.ts       # Course, InstructorAssignment, CourseEnrollment types
     exam.ts         # Exam, ExamPublishResponse, ExamEnrollment, ProctorAssignment
     enrollment.ts   # StudentExamItem, RosterStudent, IdentityVerification, FaceReferenceResponse
+    liveness.ts     # LivenessProof/Challenge, ExamSession, PresenceEventRequest/Response
   violation.py      # Python enums mirroring services/api/models/enums.py
   check_enums.py    # ENUM parity check (run inside services/api venv)
   export_openapi.py # Export OpenAPI schema from FastAPI app
   README.md
 ```
 
-## Canonical types (contract v0.3.0 — see `docs/API_CONTRACT.md`)
+## Canonical types (contract v0.5.0 — see `docs/API_CONTRACT.md`)
 
 - **UserRole**: `student | instructor | proctor`
 - **SessionStatus**: `waiting | in_progress | submitted | terminated`
 - **ExamStatus**: `draft | published | cancelled`
-- **VerificationType**: `enrollment | exam_entry`
+- **VerificationType**: `enrollment | exam_entry | periodic`
 - **VerificationStatus**: `passed | failed | needs_review`
+- **PresenceEventType**: `face_absent | multiple_faces`
+- **PresenceEventRequest / PresenceEventResponse**: client presence/dropout telemetry
+  for active sessions (`source: client`, null confidence/model_version, unique
+  `idempotency_key`); no frames/embeddings accepted or returned
 - **User**: account fields + `roles: UserRole[]` (API never exposes password hashes)
 - **StudentProfileResponse**: profile + account display fields (`full_name`, `email`)
 - **Auth**: access JWT (15 min) + rotating opaque refresh token (1 day); `must_change_password`

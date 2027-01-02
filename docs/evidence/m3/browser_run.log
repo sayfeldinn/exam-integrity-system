@@ -1,0 +1,24 @@
+[PASS] login succeeds and leaves /student/login: http://localhost:5173/student/verify
+[PASS] gate restores waiting session with passed exam_entry -> start ready
+[PASS] Start Exam transitions session and renders active exam UI
+[PASS] lazy MediaPipe presence monitor active and detecting exactly 1 face on fake camera
+[PASS] NFR-2 presence monitor detect FPS >= 15 alongside exam UI: 17.33 FPS (261 detects / 15.06 s)
+[PASS] NFR-2 renderer CPU <= 0.80 core (40% of 2-core budget, renderer-only proxy): 7.08 s over 15.06 s = 47.0% of 1 core
+[PASS] HUD shows Camera Active and Presence Face detected: MONITORING | Camera | Active | Presence | Face detected | Microphone | Active | AI Proctoring | Active | IDENTITY RE-CHECK | Next check | 03:12 | Verify identity now | QUESTIONS | 1 | 2 | 3 | 4 | 5 | Current | Answered
+[PASS] exam camera canvas capture matches enrolled browser frame bytes: 9280a758746872316883a361366a22b9dba845b0f0229f30808e6e5eabf9f970
+[PASS] pre-check notice appears 10 s before due time after reload: Identity re-check in 10s — please face the camera.
+[PASS] automatic periodic re-verification returns 201 periodic passed: HTTP 201 status=passed confidence=1 type=periodic
+[PASS] after passing, HUD shows Last check Passed and next check scheduled: MONITORING | Camera | Active | Presence | Face detected | Microphone | Active | AI Proctoring | Active | IDENTITY RE-CHECK | Last check | Passed | Next check | 03:18 | Verify identity now | QUESTIONS | 1 | 2 | 3 | 4 | 5 | Current | Answered
+[PASS] next due persisted ~180-210 s after verified_at: due in 197 s
+[PASS] reload restores periodic Last check Passed from server: MONITORING | Camera | Starting… | Presence | — | Microphone | Active | AI Proctoring | Active | IDENTITY RE-CHECK | Last check | Passed | Next check | 03:18 | Verify identity now | QUESTIONS | 1 | 2 | 3 | 4 | 5 | Current
+[PASS] reload restores persisted schedule and restarts presence monitor: due delta 0 ms
+[PASS] Submit Exam calls /submit and renders submitted screen
+[PASS] camera stream tracks stopped after submit: [[{"kind":"video","readyState":"ended"}]]
+[PASS] presence metrics/loop cleaned up after submit
+[PASS] reload after submit restores submitted state from server: Exam submitted | Your exam session has been submitted. Your proctor will review the session. | Back to home
+[PASS] no page errors: []
+[PASS] no unexpected failed HTTP responses: []
+[PASS] no unexpected console errors: []
+
+21/21 checks passed
+results: /tmp/opencode/m3_validation/browser_results.json
